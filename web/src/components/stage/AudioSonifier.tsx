@@ -23,6 +23,8 @@ export interface AudioSonifierProps {
   syncKey: string;
   /** Optional callback when user activates one of the 3 quick-compare presets */
   onPresetActivated?: (preset: AudioComparePreset) => void;
+  /** Suspends background sonification & M shortcut while CV/Game overlay is open */
+  suspended?: boolean;
 }
 
 export function AudioSonifier({
@@ -31,6 +33,7 @@ export function AudioSonifier({
   syncedContext,
   syncKey,
   onPresetActivated,
+  suspended = false,
 }: AudioSonifierProps) {
   const presets = useMemo(() => buildAudioComparePresets(bundle), [bundle]);
   const engineRef = useRef<AqiSonifierEngine | null>(null);
@@ -122,8 +125,19 @@ export function AudioSonifier({
     }
   }, [activeAqi, isAudioOn]);
 
-  // Global keyboard shortcut: M to toggle mute/unmute (ignored in inputs & open dialogs)
+  // Auto-suspend background AQI drone whenever Webcam AR or N95 mini-game opens
   useEffect(() => {
+    if (suspended && isAudioOnRef.current && engineRef.current) {
+      void engineRef.current.muteAndSuspend();
+      setIsAudioOn(false);
+    }
+  }, [suspended]);
+
+  // Global keyboard shortcut: M to toggle mute/unmute (ignored when suspended or in dialogs)
+  useEffect(() => {
+    if (suspended) {
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.ctrlKey ||
@@ -143,7 +157,7 @@ export function AudioSonifier({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [toggleAudio]);
+  }, [suspended, toggleAudio]);
 
   // Absolute AudioContext cleanup on unmount (#stage -> #lab or sub-scene change)
   useEffect(() => {

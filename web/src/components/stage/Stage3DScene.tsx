@@ -41,6 +41,8 @@ export type { StoryChapterId } from '../../lib/stageStory';
 export interface Stage3DSceneProps {
   bundle: AirQualityBundle;
   initialChapter?: StoryChapterId;
+  /** True when Webcam AR or N95 mini-game overlay is open: halts WebGL RAF loop for 60 FPS stability */
+  suspended?: boolean;
 }
 
 const PARTICLES_PER_CITY = 840;
@@ -125,6 +127,7 @@ function disposeThreeSceneResources(scene: THREE.Scene): void {
 export function Stage3DScene({
   bundle,
   initialChapter = 'overview',
+  suspended = false,
 }: Stage3DSceneProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stageWrapperRef = useRef<HTMLDivElement>(null);
@@ -166,8 +169,11 @@ export function Stage3DScene({
     [chapters],
   );
 
-  // Keyboard chapter navigation: ArrowLeft / ArrowRight
+  // Keyboard chapter navigation: ArrowLeft / ArrowRight (disabled while CV/Game overlay is active)
   useEffect(() => {
+    if (suspended) {
+      return;
+    }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         event.ctrlKey ||
@@ -206,11 +212,16 @@ export function Stage3DScene({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chapters]);
+  }, [chapters, suspended]);
 
   // Mutable refs read inside WebGL animation loop without recreating Three.js
   const activeChapterRef = useRef(activeChapter);
   const pausedRef = useRef(motionPaused);
+  const suspendedRef = useRef(suspended);
+  const renderLoopControlRef = useRef<{
+    pause: () => void;
+    resume: () => void;
+  } | null>(null);
   const flyRequestRef = useRef<{
     active: boolean;
     pos: THREE.Vector3;
@@ -223,6 +234,16 @@ export function Stage3DScene({
 
   activeChapterRef.current = activeChapter;
   pausedRef.current = motionPaused;
+  suspendedRef.current = suspended;
+
+  // Hard pause / resume the Three.js RAF loop whenever Webcam AR or N95 overlay opens/closes
+  useEffect(() => {
+    if (suspended) {
+      renderLoopControlRef.current?.pause();
+    } else {
+      renderLoopControlRef.current?.resume();
+    }
+  }, [suspended]);
 
   useEffect(() => {
     flyRequestRef.current = {
@@ -763,6 +784,10 @@ export function Stage3DScene({
     let dispersionBlend = 0;
 
     const animate = (now: number) => {
+      if (suspendedRef.current) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(animate);
       if (document.hidden || isSkippedByBrowser) {
         lastNow = now;
@@ -1020,10 +1045,30 @@ export function Stage3DScene({
       renderer.render(scene, camera);
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    const startRenderLoop = () => {
+      if (!rafId && !suspendedRef.current) {
+        lastNow = performance.now();
+        rafId = window.requestAnimationFrame(animate);
+      }
+    };
+
+    const stopRenderLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    renderLoopControlRef.current = {
+      pause: stopRenderLoop,
+      resume: startRenderLoop,
+    };
+
+    startRenderLoop();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      renderLoopControlRef.current = null;
+      stopRenderLoop();
       wrapper?.removeEventListener(
         'contentvisibilityautostatechange',
         handleContentVisibility,
@@ -1290,6 +1335,7 @@ export function Stage3DScene({
             syncedAqi={activeChapter.defaultSonifierAqi}
             syncedContext={activeChapter.defaultSonifierContext}
             syncKey={activeChapter.id}
+            suspended={suspended}
           />
         </div>
       </div>
@@ -1355,8 +1401,8 @@ export function Stage3DScene({
         </div>
 
         <p className="hidden font-mono text-[11px] text-slate-400/90 sm:block">
-          Phím ← / → chuyển 5 chương · Phím M bật/tắt âm thanh AQI · Kéo chuột
-          xoay 360° · Nhấn thẻ thành phố để bay camera
+          Phím ← / → chuyển 5 chương · Phím M âm thanh AQI · Phím G chơi Khiên
+          N95 · Kéo chuột xoay 360°
         </p>
       </div>
 

@@ -32,6 +32,9 @@ export function App() {
 
   const selectMode = useCallback((nextMode: AppMode) => {
     setMode(nextMode);
+    if (nextMode === 'lab') {
+      setStageScene('storytelling');
+    }
     const targetHash = modeToHash(nextMode);
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
@@ -58,7 +61,11 @@ export function App() {
     }
 
     const handleHashChange = () => {
-      setMode(parseModeFromHash(window.location.hash));
+      const nextMode = parseModeFromHash(window.location.hash);
+      setMode(nextMode);
+      if (nextMode === 'lab') {
+        setStageScene('storytelling');
+      }
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -90,7 +97,7 @@ export function App() {
     };
   }, [reloadNonce]);
 
-  // Global keyboard shortcuts: Ctrl+K / Cmd+K, 1 (#lab), 2 (#stage)
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K, 1 (#lab), 2 (#stage), G (Chơi Khiên N95)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -115,12 +122,15 @@ export function App() {
       } else if (event.key === '2') {
         event.preventDefault();
         selectMode('stage');
+      } else if (event.key.toLowerCase() === 'g') {
+        event.preventDefault();
+        handleOpenStageScene('n95');
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPaletteOpen, selectMode]);
+  }, [handleOpenStageScene, isPaletteOpen, selectMode]);
 
   const handleSelectCommand = useCallback(
     (command: QuickJumpCommand) => {
@@ -180,7 +190,8 @@ export function App() {
               (Three.js + ML)
             </span>
             <span className="font-mono">
-              Phím tắt: 1 (#lab) · 2 (#stage) · Ctrl+K (Bảng lệnh)
+              Phím tắt: 1 (#lab) · 2 (#stage) · G (Khiên N95) · Ctrl+K (Bảng
+              lệnh)
             </span>
           </div>
         </footer>
