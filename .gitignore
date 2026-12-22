@@ -1,0 +1,15 @@
+@"
+# Academic files (keep local only)
+*.pdf
+*.docx
+*.ipynb
+*.csv
+*.png
+Dataset/
+export_web_data/
+
+# Web build artifacts
+web/node_modules/
+web/dist/
+.DS_Store
+"@ | Set-Content -Encoding ascii .gitignore
