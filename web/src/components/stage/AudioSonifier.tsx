@@ -291,12 +291,12 @@ export function AudioSonifier({
   return (
     <section
       aria-label="Âm thanh hóa chất lượng không khí AQI"
-      className="glass-panel pointer-events-auto w-full max-w-[360px] rounded-2xl p-3.5"
+      className="glass-panel pointer-events-auto w-full max-w-[312px] overflow-hidden rounded-2xl p-3 2xl:max-w-[360px] 2xl:p-3.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <span
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-700/80 bg-slate-900/90"
             style={{
               boxShadow: isAudioOn
                 ? `0 0 18px -4px ${aqiStyle.glowRgba}`
@@ -309,13 +309,13 @@ export function AudioSonifier({
               aria-hidden="true"
             />
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
-              <h3 className="text-xs font-bold tracking-tight text-slate-100">
+              <h3 className="truncate text-xs font-bold tracking-tight text-slate-100">
                 AQI Sonification
               </h3>
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${aqiStyle.badgeClass}`}
+                className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${aqiStyle.badgeClass}`}
               >
                 {formatViNumber(activeAqi, 1)}
               </span>
@@ -355,7 +355,7 @@ export function AudioSonifier({
           ref={canvasRef}
           role="img"
           aria-label={`Biểu đồ sóng âm AQI ${formatViNumber(activeAqi, 1)}: ${profile.labelVi}`}
-          className="block h-[52px] w-full"
+          className="block h-[42px] w-full 2xl:h-[52px]"
         />
         <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-1.5 text-[10px]">
           <span

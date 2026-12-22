@@ -41,31 +41,52 @@ export function OpenMeteoLiveCard({
   const runLiveForecast = useCallback(async () => {
     setFetching(true);
     try {
-      const [liveResult] = await Promise.all([
-        fetchOpenMeteoLiveFeed(bundle, { timeoutMs: 8000 }),
-        onEnsureRfModel(),
-      ]);
+      // Do NOT auto-load 1.96 MB rf_model.json here; keep RF strictly lazy-loaded via ML Lab.
+      // OpenMeteoLiveCard automatically upgrades from Linear to RF as soon as rfModel is loaded.
+      const liveResult = await fetchOpenMeteoLiveFeed(bundle, {
+        timeoutMs: 8000,
+      });
       setFeed(liveResult);
     } finally {
       setFetching(false);
     }
-  }, [bundle, onEnsureRfModel]);
+  }, [bundle]);
 
-  const runOfflineFallbackPreview = useCallback(async () => {
-    setFetching(true);
-    try {
-      await onEnsureRfModel();
+  const runOfflineFallbackPreview = useCallback(() => {
+    setFeed({
+      source: 'offline-fallback',
+      fetchedAtIso: new Date().toISOString(),
+      fallbackReason:
+        'Đang xem chế độ Offline Fallback dùng ngày cuối 2026-02-18 trong bundle.',
+      snapshots: extractOfflineFallbackSnapshots(bundle),
+    });
+  }, [bundle]);
+
+  // React immediately when DevTools / OS toggles Offline <-> Online
+  useEffect(() => {
+    const handleOffline = () => {
       setFeed({
         source: 'offline-fallback',
         fetchedAtIso: new Date().toISOString(),
         fallbackReason:
-          'Đang xem chế độ Offline Fallback dùng ngày cuối 2026-02-18 trong bundle.',
+          'Mất kết nối mạng (Offline) — tự động chuyển sang dữ liệu ngày cuối trong bundle.',
         snapshots: extractOfflineFallbackSnapshots(bundle),
       });
-    } finally {
-      setFetching(false);
-    }
-  }, [bundle, onEnsureRfModel]);
+    };
+
+    const handleOnline = () => {
+      if (autoTriggeredRef.current) {
+        void runLiveForecast();
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [bundle, runLiveForecast]);
 
   // Lazy-activate LIVE API + RF only when user scrolls down near this card
   // (keeps initial page load free of external API calls and 1.96 MB rf_model.json)
@@ -167,13 +188,25 @@ export function OpenMeteoLiveCard({
 
           <button
             type="button"
-            onClick={() => void runOfflineFallbackPreview()}
-            disabled={fetching || rfLoading}
+            onClick={runOfflineFallbackPreview}
+            disabled={fetching}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700/90 bg-slate-900/80 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:border-amber-400/50 hover:text-amber-200 focus-visible:outline-2 focus-visible:outline-amber-300"
           >
             <CloudOff className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
             <span>Fallback 2026-02-18</span>
           </button>
+
+          {!rfModel && (
+            <button
+              type="button"
+              onClick={() => void onEnsureRfModel()}
+              disabled={rfLoading || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#34D399]/40 bg-[#34D399]/10 px-3 py-2 text-xs font-semibold text-emerald-200 transition-colors hover:bg-[#34D399]/20 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-emerald-300"
+            >
+              <Cpu className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
+              <span>{rfLoading ? 'Đang nạp RF...' : 'Nạp RF 150 cây'}</span>
+            </button>
+          )}
         </div>
       </div>
 

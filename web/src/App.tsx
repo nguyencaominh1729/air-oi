@@ -150,14 +150,24 @@ export function App() {
   );
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div
+      className={
+        mode === 'stage'
+          ? 'flex h-dvh flex-col overflow-hidden'
+          : 'flex min-h-dvh flex-col'
+      }
+    >
       <Navbar
         mode={mode}
         onSelectMode={selectMode}
         onOpenPalette={() => setIsPaletteOpen(true)}
       />
 
-      <main className="flex-1">
+      <main
+        className={
+          mode === 'stage' ? 'flex min-h-0 flex-1 flex-col' : 'flex-1'
+        }
+      >
         {mode === 'lab' ? (
           <DataLabView
             bundle={bundle}

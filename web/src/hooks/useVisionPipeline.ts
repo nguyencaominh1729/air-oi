@@ -107,12 +107,28 @@ async function createLandmarkerPair(): Promise<LoadedLandmarkers> {
       minTrackingConfidence: 0.45,
     });
 
-  const [faceLandmarker, handLandmarker] = await Promise.all([
-    createFace('GPU').catch(() => createFace('CPU')),
-    createHand('GPU').catch(() => createHand('CPU')),
-  ]);
+  // MediaPipe WASM emits TFLite INFO lines to stderr (console.error); route those to console.info
+  // while leaving all real errors untouched.
+  const originalConsoleError = console.error;
+  console.error = (...args: unknown[]) => {
+    const first = typeof args[0] === 'string' ? args[0] : '';
+    if (/^INFO:\s+Created TensorFlow Lite/i.test(first)) {
+      console.info(...args);
+      return;
+    }
+    originalConsoleError.apply(console, args);
+  };
 
-  return { faceLandmarker, handLandmarker };
+  try {
+    const [faceLandmarker, handLandmarker] = await Promise.all([
+      createFace('GPU').catch(() => createFace('CPU')),
+      createHand('GPU').catch(() => createHand('CPU')),
+    ]);
+
+    return { faceLandmarker, handLandmarker };
+  } finally {
+    console.error = originalConsoleError;
+  }
 }
 
 function getOrLoadLandmarkers(): Promise<LoadedLandmarkers> {
@@ -264,12 +280,18 @@ export function useVisionPipeline({
       }
 
       // Kick off camera + MediaPipe WASM/models concurrently for faster startup
-      const modelPromise = enableLandmarkers
-        ? getOrLoadLandmarkers().catch((err: unknown) => {
-            console.warn('[Air-ơi CV] Không tải được mô hình MediaPipe:', err);
-            return null;
-          })
-        : Promise.resolve(null);
+      const isOfflineWithoutCache =
+        typeof navigator !== 'undefined' &&
+        navigator.onLine === false &&
+        !cachedLandmarkersPromise;
+
+      const modelPromise =
+        enableLandmarkers && !isOfflineWithoutCache
+          ? getOrLoadLandmarkers().catch((err: unknown) => {
+              console.warn('[Air-ơi CV] Không tải được mô hình MediaPipe:', err);
+              return null;
+            })
+          : Promise.resolve(null);
 
       let stream: MediaStream;
       try {

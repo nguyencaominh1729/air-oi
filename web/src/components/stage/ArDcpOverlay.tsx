@@ -149,17 +149,18 @@ export function ArDcpOverlay({
   });
 
   // Escape closes overlay cleanly (unless CommandPalette <dialog open> is open)
+  const stopCamera = vision.stopCamera;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
-        vision.stopCamera();
+        stopCamera();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose, vision]);
+  }, [onClose, stopCamera]);
 
   // Clean up any blob URL created for local uploads
   useEffect(() => {
@@ -767,12 +768,12 @@ export function ArDcpOverlay({
       </div>
 
       {/* Main Content */}
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-5">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-3 sm:px-6 2xl:py-5">
         {activeTab === 'ar' ? (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
             {/* Left: Live 60 FPS AR Canvas Stage */}
             <div className="flex flex-col gap-3">
-              <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl">
+              <div className="relative aspect-[4/3] max-h-[calc(100dvh-13rem)] w-full overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl 2xl:max-h-none">
                 <canvas
                   ref={arCanvasRef}
                   className="h-full w-full"

@@ -135,4 +135,19 @@ describe('Open-Meteo LIVE parsing & offline fallback (2026-02-18)', () => {
       true,
     );
   });
+
+  it('short-circuits to offline-fallback without firing fetch when navigator.onLine is false', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    vi.stubGlobal('navigator', { onLine: false });
+    try {
+      const result = await fetchOpenMeteoLiveFeed(bundle);
+      expect(result.source).toBe('offline-fallback');
+      expect(result.fallbackReason).toContain('Offline');
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(result.snapshots).toHaveLength(3);
+    } finally {
+      vi.unstubAllGlobals();
+      fetchSpy.mockRestore();
+    }
+  });
 });

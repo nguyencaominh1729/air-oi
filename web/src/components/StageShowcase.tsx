@@ -52,7 +52,7 @@ export function StageShowcase({
   const isOverlayOpen = scene !== 'storytelling';
 
   return (
-    <div className="relative flex w-full flex-col">
+    <div className="relative flex min-h-0 flex-1 w-full flex-col">
       {/* Dedicated slim Stage sub-bar (3D Storytelling · Webcam AR & DCP · Khiên N95) */}
       <div className="z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
@@ -114,7 +114,7 @@ export function StageShowcase({
       </div>
 
       {/* Stage Viewport: Keeps Stage3DScene mounted & hard-suspended whenever AR or N95 overlay opens */}
-      <div className="relative h-[calc(100dvh-6.75rem)] min-h-[620px] w-full overflow-hidden bg-canvas">
+      <div className="relative min-h-0 flex-1 w-full overflow-hidden bg-canvas">
         {loading ? (
           <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-400">
             <Loader2 className="h-5 w-5 animate-spin text-sky-400" />

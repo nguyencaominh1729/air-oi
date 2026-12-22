@@ -245,6 +245,14 @@ export function AtmosphericBackdrop({
       starMat.dispose();
       glowTex.dispose();
       renderer.dispose();
+      try {
+        const gl = renderer.getContext();
+        if (gl && !gl.isContextLost()) {
+          renderer.forceContextLoss();
+        }
+      } catch {
+        // Ignore context-loss cleanup errors in non-standard WebGL environments
+      }
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }

@@ -916,10 +916,23 @@ export function Stage3DScene({
           tempVec.project(camera);
           const visible = tempVec.z < 1 && tempVec.z > -1;
           if (visible) {
+            const isCompactStage = viewW < 1480;
             const pinShiftX =
-              id === 'Hanoi' ? -34 : id === 'Haiphong' ? 34 : 0;
+              id === 'Hanoi'
+                ? isCompactStage
+                  ? -54
+                  : -48
+                : id === 'Haiphong'
+                  ? isCompactStage
+                    ? 34
+                    : 48
+                  : isCompactStage
+                    ? 16
+                    : 8;
+            const pinShiftY =
+              id === 'Hanoi' ? -22 : id === 'Haiphong' ? 12 : 0;
             const x = (tempVec.x * 0.5 + 0.5) * viewW + pinShiftX;
-            const y = (-tempVec.y * 0.5 + 0.5) * viewH;
+            const y = (-tempVec.y * 0.5 + 0.5) * viewH + pinShiftY;
             el.style.opacity = '1';
             el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
           } else {
@@ -1106,7 +1119,7 @@ export function Stage3DScene({
         contentVisibility: 'auto',
         containIntrinsicSize: 'auto 680px',
       }}
-      className="relative h-[calc(100dvh-6.75rem)] min-h-[620px] w-full overflow-hidden bg-canvas"
+      className="relative h-full w-full overflow-hidden bg-canvas"
     >
       {/* Full-viewport Three.js WebGL Canvas */}
       <div
@@ -1151,7 +1164,7 @@ export function Stage3DScene({
                 willChange: 'transform',
                 boxShadow: `0 0 26px -8px ${pinGlow}`,
               }}
-              className={`pointer-events-auto absolute top-0 left-0 cursor-pointer rounded-xl border px-3 py-2 text-left backdrop-blur-md transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-sky-400 ${
+              className={`pointer-events-auto absolute top-0 left-0 cursor-pointer rounded-xl border px-2.5 py-1.5 text-left backdrop-blur-md transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-sky-400 2xl:px-3 2xl:py-2 ${
                 snap.focused
                   ? 'border-slate-500/80 bg-slate-950/88'
                   : 'border-slate-800/80 bg-slate-950/75'
@@ -1186,11 +1199,11 @@ export function Stage3DScene({
       </div>
 
       {/* Top HUD Overlay: Left Hero Storytelling Card + Right Controls & AudioSonifier */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-start justify-between gap-3 sm:top-5 sm:right-6 sm:left-6">
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-start justify-between gap-2.5 2xl:top-5 2xl:right-6 2xl:left-6 2xl:gap-3">
         {/* Top-Left: Chapter Narrative & Hero Number Card */}
         <article
           aria-label={`Chương ${activeChapter.index + 1}: ${activeChapter.title}`}
-          className="glass-panel pointer-events-auto w-full max-w-[436px] rounded-2xl p-4 sm:p-5"
+          className="glass-panel pointer-events-auto w-full max-w-[344px] rounded-2xl p-3.5 2xl:max-w-[436px] 2xl:p-5"
         >
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
             <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
@@ -1212,14 +1225,14 @@ export function Stage3DScene({
             </span>
           </div>
 
-          <h2 className="mt-2 text-base font-bold tracking-tight text-slate-50 sm:text-lg">
+          <h2 className="mt-1.5 text-sm font-bold tracking-tight text-slate-50 2xl:mt-2 2xl:text-lg">
             {activeChapter.title}
           </h2>
 
           {/* Hero Number Display */}
-          <div className="mt-2.5 flex items-baseline gap-2.5 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3.5 py-2.5">
+          <div className="mt-2 flex items-baseline gap-2 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3 py-2 2xl:mt-2.5 2xl:gap-2.5 2xl:px-3.5 2xl:py-2.5">
             <span
-              className="font-mono text-2xl font-extrabold tracking-tight tabular-nums sm:text-3xl"
+              className="font-mono text-2xl font-extrabold tracking-tight tabular-nums 2xl:text-3xl"
               style={{ color: activeChapter.heroAccentHex }}
             >
               {activeChapter.heroValue}
@@ -1228,28 +1241,28 @@ export function Stage3DScene({
               <div className="font-mono text-[11px] font-semibold text-slate-200">
                 {activeChapter.heroUnit}
               </div>
-              <div className="text-[11px] leading-snug text-slate-400">
+              <div className="text-[10px] leading-snug text-slate-400 2xl:text-[11px]">
                 {activeChapter.heroCaption}
               </div>
             </div>
           </div>
 
-          <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-300 2xl:mt-2.5 2xl:text-xs">
             {activeChapter.summary}
           </p>
 
           {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
-          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-3">
+          <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 2xl:mt-3 2xl:gap-2 2xl:pt-3">
             {activeChapter.stats.map((stat) => (
               <div
                 key={stat.label}
-                className="rounded-xl border border-slate-800/80 bg-slate-950/65 px-2.5 py-1.5"
+                className="rounded-xl border border-slate-800/80 bg-slate-950/65 px-2 py-1.5 2xl:px-2.5"
               >
                 <div className="truncate text-[10px] text-slate-400">
                   {stat.label}
                 </div>
                 <div
-                  className={`mt-0.5 font-mono text-[11px] font-bold tabular-nums ${getStatToneClass(stat.tone)}`}
+                  className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums 2xl:text-[11px] ${getStatToneClass(stat.tone)}`}
                 >
                   {stat.value}
                 </div>
@@ -1341,7 +1354,7 @@ export function Stage3DScene({
       </div>
 
       {/* Bottom Dock: 5-Chapter Storytelling Toolbar (ArrowLeft / ArrowRight + Click) */}
-      <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex flex-col items-center gap-2 sm:right-6 sm:bottom-5 sm:left-6">
+      <div className="pointer-events-none absolute right-3 bottom-2.5 left-3 z-10 flex flex-col items-center gap-1.5 2xl:right-6 2xl:bottom-5 2xl:left-6 2xl:gap-2">
         <div
           role="toolbar"
           aria-label="Thanh chuyển 5 chương dẫn chuyện 3D"

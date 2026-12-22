@@ -371,6 +371,21 @@ export async function fetchOpenMeteoLiveFeed(
   const fetchFn = options.fetchImpl ?? fetch;
   const nowIso = new Date().toISOString();
 
+  // Short-circuit cleanly when browser is offline (avoids red net::ERR_INTERNET_DISCONNECTED console spam)
+  if (
+    !options.fetchImpl &&
+    typeof navigator !== 'undefined' &&
+    navigator.onLine === false
+  ) {
+    return {
+      source: 'offline-fallback',
+      fetchedAtIso: nowIso,
+      fallbackReason:
+        'Trình duyệt đang ngoại tuyến (Offline) — tự động dùng dữ liệu ngày cuối trong bundle.',
+      snapshots: extractOfflineFallbackSnapshots(bundle),
+    };
+  }
+
   const controller = new AbortController();
   const timeoutId = globalThis.setTimeout(() => controller.abort(), timeoutMs);
 

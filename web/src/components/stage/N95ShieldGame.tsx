@@ -1590,8 +1590,8 @@ export function N95ShieldGame({
 
         {/* START BRIEFING OVERLAY */}
         {phase === 'ready' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/72 p-4 backdrop-blur-sm">
-            <div className="glass-panel w-full max-w-2xl rounded-3xl p-5 sm:p-7">
+          <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-slate-950/72 p-3 backdrop-blur-sm sm:p-4">
+            <div className="glass-panel my-auto w-full max-w-2xl rounded-3xl p-4 sm:p-5 2xl:p-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-cyan-200">
                   <Sparkles className="h-3.5 w-3.5" />
