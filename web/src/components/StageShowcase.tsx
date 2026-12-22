@@ -1,11 +1,11 @@
 import { lazy, Suspense } from 'react';
 import { AlertCircle, Box, Loader2, RefreshCw, Shield } from 'lucide-react';
 import type { AirQualityBundle } from '../types/airQuality';
-import type { StoryChapterId } from './three/VietnamAirStage';
+import type { StoryChapterId } from '../lib/stageStory';
 
-const VietnamAirStage = lazy(() =>
-  import('./three/VietnamAirStage').then((m) => ({
-    default: m.VietnamAirStage,
+const Stage3DScene = lazy(() =>
+  import('./stage/Stage3DScene').then((m) => ({
+    default: m.Stage3DScene,
   })),
 );
 
@@ -73,8 +73,8 @@ export function StageShowcase({
 
           <span className="hidden font-mono text-[11px] text-slate-400 sm:inline">
             {scene === 'storytelling'
-              ? 'THREE.JS WEBGL · BẢN ĐỒ KHÍ QUYỂN VIỆT NAM 2022–2026'
-              : 'THREE.JS WEBGL · MÔ PHỎNG PHÒNG HỘ BỤI MỊN PM2.5'}
+              ? 'MODE 2A · 3D HOLOGRAM STORYTELLING & AQI SONIFICATION'
+              : 'MODE 2B · THREE.JS WEBGL · MÔ PHỎNG PHÒNG HỘ BỤI MỊN PM2.5'}
           </span>
         </div>
       </div>
@@ -82,7 +82,7 @@ export function StageShowcase({
       {scene === 'n95' ? (
         <Suspense
           fallback={
-            <div className="flex h-[calc(100dvh-4.25rem)] items-center justify-center gap-2 text-sm text-slate-400">
+            <div className="flex h-[calc(100dvh-6.75rem)] items-center justify-center gap-2 text-sm text-slate-400">
               <Loader2 className="h-5 w-5 animate-spin text-emerald-400" />
               <span>Đang khởi tạo đấu trường 3D Khiên N95...</span>
             </div>
@@ -91,12 +91,12 @@ export function StageShowcase({
           <N95ShieldGame />
         </Suspense>
       ) : loading ? (
-        <div className="flex h-[calc(100dvh-4.25rem)] items-center justify-center gap-2 text-sm text-slate-400">
+        <div className="flex h-[calc(100dvh-6.75rem)] items-center justify-center gap-2 text-sm text-slate-400">
           <Loader2 className="h-5 w-5 animate-spin text-sky-400" />
           <span>Đang nạp dữ liệu 3.882 ngày cho sân khấu 3D...</span>
         </div>
       ) : error || !bundle ? (
-        <div className="flex h-[calc(100dvh-4.25rem)] items-center justify-center p-6">
+        <div className="flex h-[calc(100dvh-6.75rem)] items-center justify-center p-6">
           <div className="glass-panel flex max-w-md flex-col items-center gap-3 rounded-2xl p-6 text-center">
             <AlertCircle className="h-7 w-7 text-red-400" aria-hidden="true" />
             <p className="text-sm font-semibold text-slate-100">
@@ -116,13 +116,13 @@ export function StageShowcase({
       ) : (
         <Suspense
           fallback={
-            <div className="flex h-[calc(100dvh-4.25rem)] items-center justify-center gap-2 text-sm text-slate-400">
+            <div className="flex h-[calc(100dvh-6.75rem)] items-center justify-center gap-2 text-sm text-slate-400">
               <Loader2 className="h-5 w-5 animate-spin text-sky-400" />
-              <span>Đang dựng bản đồ khí quyển 3D Three.js...</span>
+              <span>Đang dựng sân khấu Hologram 3D &amp; AQI Sonification...</span>
             </div>
           }
         >
-          <VietnamAirStage bundle={bundle} initialChapter={storyChapter} />
+          <Stage3DScene bundle={bundle} initialChapter={storyChapter} />
         </Suspense>
       )}
     </div>

@@ -3,7 +3,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { DataLabView } from './components/DataLabView';
 import { Navbar } from './components/Navbar';
 import { StageShowcase, type StageSceneId } from './components/StageShowcase';
-import type { StoryChapterId } from './components/three/VietnamAirStage';
+import type { StoryChapterId } from './lib/stageStory';
 import { loadAirQualityBundle } from './lib/dataLoader';
 import {
   modeToHash,

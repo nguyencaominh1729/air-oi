@@ -1,0 +1,1368 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  Pause,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Users,
+  Wind,
+} from 'lucide-react';
+import type { AirQualityBundle, CityId } from '../../types/airQuality';
+import { CITY_BRAND_COLORS, getAqiStyle } from '../../lib/aqiScale';
+import { shouldIgnoreModeShortcut } from '../../lib/navigation';
+import {
+  buildStoryChapters,
+  CITY_IDS,
+  computePopulationRingRadius,
+  formatViNumber,
+  stepChapterId,
+  type HeroStatItem,
+  type StoryChapterId,
+} from '../../lib/stageStory';
+import {
+  ARCHIPELAGO_MARKERS,
+  CITY_STAGE_POSITIONS,
+  PHU_QUOC_OUTLINE_XZ,
+  VIETNAM_OUTLINE_XZ,
+} from '../three/vietnamGeo';
+import {
+  createGlowParticleTexture,
+  prefersReducedMotion,
+} from '../three/textureUtils';
+import { AudioSonifier } from './AudioSonifier';
+
+export type { StoryChapterId } from '../../lib/stageStory';
+
+export interface Stage3DSceneProps {
+  bundle: AirQualityBundle;
+  initialChapter?: StoryChapterId;
+}
+
+const PARTICLES_PER_CITY = 840;
+const TOTAL_POLLUTION_PARTICLES = PARTICLES_PER_CITY * CITY_IDS.length; // 2,520 particles (~2,500)
+const DISPERSION_PARTICLE_QUOTA = 240; // Haiphong particles streaming to Hanoi in Ch3
+const MAX_TOWER_HEIGHT = 6.7;
+const MIN_TOWER_HEIGHT = 1.15;
+
+function heightNormToUnits(norm: number): number {
+  return MIN_TOWER_HEIGHT + Math.max(0, Math.min(1, norm)) * (MAX_TOWER_HEIGHT - MIN_TOWER_HEIGHT);
+}
+
+function buildLandShape(
+  coords: ReadonlyArray<{ x: number; z: number }>,
+): THREE.Shape {
+  const shape = new THREE.Shape();
+  coords.forEach((pt, idx) => {
+    if (idx === 0) shape.moveTo(pt.x, pt.z);
+    else shape.lineTo(pt.x, pt.z);
+  });
+  shape.closePath();
+  return shape;
+}
+
+function getStatToneClass(tone: HeroStatItem['tone']): string {
+  switch (tone) {
+    case 'emerald':
+      return 'text-emerald-300';
+    case 'amber':
+      return 'text-amber-300';
+    case 'orange':
+      return 'text-orange-300';
+    case 'red':
+      return 'text-red-400';
+    case 'purple':
+      return 'text-purple-300';
+    case 'sky':
+      return 'text-sky-300';
+    default:
+      return 'text-slate-100';
+  }
+}
+
+function disposeThreeSceneResources(scene: THREE.Scene): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+  const disposedTexs = new Set<THREE.Texture>();
+
+  scene.traverse((obj) => {
+    const renderable = obj as THREE.Object3D & {
+      geometry?: THREE.BufferGeometry;
+      material?: THREE.Material | THREE.Material[];
+    };
+
+    if (renderable.geometry && !disposedGeos.has(renderable.geometry)) {
+      renderable.geometry.dispose();
+      disposedGeos.add(renderable.geometry);
+    }
+
+    if (renderable.material) {
+      const mats = Array.isArray(renderable.material)
+        ? renderable.material
+        : [renderable.material];
+      for (const mat of mats) {
+        if (!mat || disposedMats.has(mat)) continue;
+        const matRecord = mat as unknown as Record<string, unknown>;
+        for (const value of Object.values(matRecord)) {
+          if (value instanceof THREE.Texture && !disposedTexs.has(value)) {
+            value.dispose();
+            disposedTexs.add(value);
+          }
+        }
+        mat.dispose();
+        disposedMats.add(mat);
+      }
+    }
+  });
+
+  scene.clear();
+}
+
+export function Stage3DScene({
+  bundle,
+  initialChapter = 'overview',
+}: Stage3DSceneProps) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const stageWrapperRef = useRef<HTMLDivElement>(null);
+  const labelRefs = useRef<Record<CityId, HTMLButtonElement | null>>({
+    Hanoi: null,
+    Haiphong: null,
+    'Ho Chi Minh City': null,
+  });
+
+  const chapters = useMemo(() => buildStoryChapters(bundle), [bundle]);
+  const [chapterId, setChapterId] = useState<StoryChapterId>(initialChapter);
+  const [motionPaused, setMotionPaused] = useState(() =>
+    prefersReducedMotion(),
+  );
+  const [webglError, setWebglError] = useState(false);
+  const [cameraNonce, setCameraNonce] = useState(0);
+  const [chapterAnnouncement, setChapterAnnouncement] = useState('');
+
+  // Sync external chapter jumps (e.g. from Data Lab or Command Palette)
+  useEffect(() => {
+    setChapterId(initialChapter);
+    setCameraNonce((n) => n + 1);
+  }, [initialChapter]);
+
+  const activeChapter = useMemo(
+    () => chapters.find((chap) => chap.id === chapterId) ?? chapters[0],
+    [chapters, chapterId],
+  );
+
+  const selectChapter = useCallback(
+    (nextId: StoryChapterId) => {
+      setChapterId(nextId);
+      setCameraNonce((n) => n + 1);
+      const next = chapters.find((c) => c.id === nextId);
+      if (next) {
+        setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
+      }
+    },
+    [chapters],
+  );
+
+  // Keyboard chapter navigation: ArrowLeft / ArrowRight
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        shouldIgnoreModeShortcut(event.target) ||
+        document.querySelector('dialog[open]')
+      ) {
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        setChapterId((prev) => {
+          const nextId = stepChapterId(prev, 1);
+          const next = chapters.find((c) => c.id === nextId);
+          if (next) {
+            setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
+          }
+          return nextId;
+        });
+        setCameraNonce((n) => n + 1);
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setChapterId((prev) => {
+          const nextId = stepChapterId(prev, -1);
+          const next = chapters.find((c) => c.id === nextId);
+          if (next) {
+            setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
+          }
+          return nextId;
+        });
+        setCameraNonce((n) => n + 1);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [chapters]);
+
+  // Mutable refs read inside WebGL animation loop without recreating Three.js
+  const activeChapterRef = useRef(activeChapter);
+  const pausedRef = useRef(motionPaused);
+  const flyRequestRef = useRef<{
+    active: boolean;
+    pos: THREE.Vector3;
+    target: THREE.Vector3;
+  }>({
+    active: true,
+    pos: new THREE.Vector3(...activeChapter.cameraPos),
+    target: new THREE.Vector3(...activeChapter.cameraTarget),
+  });
+
+  activeChapterRef.current = activeChapter;
+  pausedRef.current = motionPaused;
+
+  useEffect(() => {
+    flyRequestRef.current = {
+      active: true,
+      pos: new THREE.Vector3(...activeChapter.cameraPos),
+      target: new THREE.Vector3(...activeChapter.cameraTarget),
+    };
+  }, [activeChapter, cameraNonce]);
+
+  // Main Three.js 3D Hologram Engine with absolute cleanup on unmount
+  useEffect(() => {
+    const container = mountRef.current;
+    const wrapper = stageWrapperRef.current;
+    if (!container) return;
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+
+    const width = container.clientWidth || 1024;
+    const height = container.clientHeight || 620;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#050914');
+    scene.fog = new THREE.FogExp2(0x050914, 0.0165);
+
+    const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 160);
+    camera.position.set(...activeChapterRef.current.cameraPos);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.055;
+    controls.maxPolarAngle = Math.PI * 0.47;
+    controls.minPolarAngle = 0.18;
+    controls.minDistance = 5.2;
+    controls.maxDistance = 30;
+    controls.target.set(...activeChapterRef.current.cameraTarget);
+    controls.update();
+
+    const onControlStart = () => {
+      flyRequestRef.current.active = false;
+    };
+    controls.addEventListener('start', onControlStart);
+
+    // Atmospheric Lighting
+    const hemiLight = new THREE.HemisphereLight('#7dd3fc', '#0b1120', 0.95);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#e2e8f0', 1.05);
+    keyLight.position.set(12, 18, 10);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#38bdf8', 0.65);
+    rimLight.position.set(-14, 9, -12);
+    scene.add(rimLight);
+
+    // Holographic Ground Grid + Concentric Radar Rings + North–South Axis Spine
+    const gridHelper = new THREE.GridHelper(46, 46, '#1e3a5f', '#0d1b33');
+    gridHelper.position.y = -0.02;
+    scene.add(gridHelper);
+
+    const radarRingMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+    });
+    for (const r of [6.5, 11.2, 16.0]) {
+      const ringGeo = new THREE.RingGeometry(r - 0.03, r + 0.03, 96);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ring = new THREE.Mesh(ringGeo, radarRingMat);
+      ring.position.y = 0.01;
+      scene.add(ring);
+    }
+
+    // North-South Axis Spine Line (runs from North -Z to South +Z)
+    const nsAxisGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0.1, 0.05, -9.8),
+      new THREE.Vector3(0.1, 0.05, 9.8),
+    ]);
+    const nsAxisMat = new THREE.LineDashedMaterial({
+      color: '#38bdf8',
+      dashSize: 0.45,
+      gapSize: 0.3,
+      transparent: true,
+      opacity: 0.36,
+    });
+    const nsAxisLine = new THREE.Line(nsAxisGeo, nsAxisMat);
+    nsAxisLine.computeLineDistances();
+    scene.add(nsAxisLine);
+
+    // Extruded Stylized Vietnam Mainland & Phu Quoc Relief
+    const landMat = new THREE.MeshStandardMaterial({
+      color: '#0f1c34',
+      emissive: '#081529',
+      emissiveIntensity: 0.55,
+      roughness: 0.52,
+      metalness: 0.38,
+    });
+    const outlineMat = new THREE.LineBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.72,
+    });
+
+    const addLandmass = (coords: ReadonlyArray<{ x: number; z: number }>) => {
+      const shape = buildLandShape(coords);
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth: 0.24,
+        bevelEnabled: true,
+        bevelThickness: 0.045,
+        bevelSize: 0.045,
+        bevelSegments: 2,
+      });
+      geo.rotateX(Math.PI / 2);
+      geo.translate(0, 0.24, 0);
+      scene.add(new THREE.Mesh(geo, landMat));
+
+      const linePts = coords.map((p) => new THREE.Vector3(p.x, 0.3, p.z));
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+      scene.add(new THREE.LineLoop(lineGeo, outlineMat));
+    };
+
+    addLandmass(VIETNAM_OUTLINE_XZ);
+    addLandmass(PHU_QUOC_OUTLINE_XZ);
+
+    // Subtle Archipelago Markers (Hoàng Sa, Trường Sa)
+    const islandMarkerGeo = new THREE.OctahedronGeometry(0.14, 0);
+    const islandMarkerMat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.72,
+    });
+    for (const marker of ARCHIPELAGO_MARKERS) {
+      const m = new THREE.Mesh(islandMarkerGeo, islandMarkerMat);
+      m.position.set(marker.pos.x, 0.28, marker.pos.z);
+      scene.add(m);
+    }
+
+    // Shared procedural glow particle texture (no external file path required)
+    const glowTex = createGlowParticleTexture();
+
+    // Subtle Ambient Deep Sky Dust
+    const skyStarCount = 420;
+    const skyStarPos = new Float32Array(skyStarCount * 3);
+    for (let i = 0; i < skyStarCount; i++) {
+      skyStarPos[i * 3] = (Math.random() - 0.5) * 76;
+      skyStarPos[i * 3 + 1] = 2.5 + Math.random() * 26;
+      skyStarPos[i * 3 + 2] = (Math.random() - 0.5) * 76;
+    }
+    const skyStarGeo = new THREE.BufferGeometry();
+    skyStarGeo.setAttribute('position', new THREE.BufferAttribute(skyStarPos, 3));
+    const skyStarMat = new THREE.PointsMaterial({
+      size: 0.2,
+      map: glowTex,
+      color: '#93c5fd',
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const skyStars = new THREE.Points(skyStarGeo, skyStarMat);
+    scene.add(skyStars);
+
+    // Build 3 North-South Hologram City Towers + Area-Proportional Population Rings
+    interface CityRig {
+      id: CityId;
+      group: THREE.Group;
+      coreMesh: THREE.Mesh;
+      coreMat: THREE.MeshStandardMaterial;
+      shellMesh: THREE.Mesh;
+      shellMat: THREE.MeshPhysicalMaterial;
+      wireMesh: THREE.LineSegments;
+      wireMat: THREE.LineBasicMaterial;
+      haloRing: THREE.Mesh;
+      haloMat: THREE.MeshBasicMaterial;
+      pulseRing: THREE.Mesh;
+      pulseMat: THREE.MeshBasicMaterial;
+      popDiscMat: THREE.MeshBasicMaterial;
+      popRingMat: THREE.MeshBasicMaterial;
+      popTicksGroup: THREE.Group;
+      baselineRing: THREE.Mesh;
+      baselineMat: THREE.MeshBasicMaterial;
+      light: THREE.PointLight;
+      currentHeight: number;
+      currentBaselineHeight: number;
+      currentColor: THREE.Color;
+      currentIntensity: number;
+      currentBaselineOpacity: number;
+      popRadius: number;
+    }
+
+    const cityRigs = {} as Record<CityId, CityRig>;
+    const initialSnaps = activeChapterRef.current.snapshots;
+
+    for (const id of CITY_IDS) {
+      const anchor = CITY_STAGE_POSITIONS[id];
+      const snap = initialSnaps[id];
+      const brandHex = CITY_BRAND_COLORS[id].stroke;
+      const initialColor = new THREE.Color(snap.accentHex);
+      const popRadius = computePopulationRingRadius(snap.population);
+
+      const group = new THREE.Group();
+      group.position.set(anchor.x, 0.3, anchor.z);
+      scene.add(group);
+
+      // 1. Population-scaled concentric holographic rings under pedestal (8.05M / 2.63M / 14.00M)
+      const popDiscGeo = new THREE.CircleGeometry(popRadius, 64);
+      popDiscGeo.rotateX(-Math.PI / 2);
+      const popDiscMat = new THREE.MeshBasicMaterial({
+        color: brandHex,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const popDisc = new THREE.Mesh(popDiscGeo, popDiscMat);
+      popDisc.position.y = 0.02;
+      group.add(popDisc);
+
+      const popRingGeo = new THREE.RingGeometry(
+        popRadius - 0.05,
+        popRadius + 0.025,
+        72,
+      );
+      popRingGeo.rotateX(-Math.PI / 2);
+      const popRingMat = new THREE.MeshBasicMaterial({
+        color: brandHex,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const popRing = new THREE.Mesh(popRingGeo, popRingMat);
+      popRing.position.y = 0.035;
+      group.add(popRing);
+
+      // Subtle inner dashed tick circle rotating gently around population ring
+      const popTicksGroup = new THREE.Group();
+      const tickSegs = 24;
+      const tickPoints: THREE.Vector3[] = [];
+      const tickR = popRadius + 0.09;
+      for (let i = 0; i < tickSegs; i++) {
+        const a0 = (i / tickSegs) * Math.PI * 2;
+        const a1 = a0 + (Math.PI * 2) / (tickSegs * 2.4);
+        tickPoints.push(
+          new THREE.Vector3(Math.cos(a0) * tickR, 0.04, Math.sin(a0) * tickR),
+          new THREE.Vector3(Math.cos(a1) * tickR, 0.04, Math.sin(a1) * tickR),
+        );
+      }
+      const tickGeo = new THREE.BufferGeometry().setFromPoints(tickPoints);
+      const tickMat = new THREE.LineBasicMaterial({
+        color: brandHex,
+        transparent: true,
+        opacity: 0.45,
+      });
+      popTicksGroup.add(new THREE.LineSegments(tickGeo, tickMat));
+      group.add(popTicksGroup);
+
+      // 2. Metallic Hexagonal Pedestal
+      const pedGeo = new THREE.CylinderGeometry(0.56, 0.72, 0.16, 6);
+      const pedMat = new THREE.MeshStandardMaterial({
+        color: '#1e293b',
+        metalness: 0.72,
+        roughness: 0.28,
+      });
+      const pedestal = new THREE.Mesh(pedGeo, pedMat);
+      pedestal.position.y = 0.08;
+      group.add(pedestal);
+
+      // 3. Inner Luminous Hologram Plasma Core
+      const coreGeo = new THREE.CylinderGeometry(0.22, 0.28, 1, 16);
+      coreGeo.translate(0, 0.5, 0);
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: initialColor,
+        emissive: initialColor,
+        emissiveIntensity: 1.55,
+        roughness: 0.22,
+        metalness: 0.12,
+      });
+      const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+      coreMesh.position.y = 0.16;
+      group.add(coreMesh);
+
+      // 4. Outer Translucent Hexagonal Hologram Shell + Crisp Wireframe Edges
+      const shellGeo = new THREE.CylinderGeometry(0.48, 0.56, 1, 6, 1, false);
+      shellGeo.translate(0, 0.5, 0);
+      const shellMat = new THREE.MeshPhysicalMaterial({
+        color: initialColor,
+        emissive: initialColor,
+        emissiveIntensity: 0.24,
+        transparent: true,
+        opacity: 0.26,
+        roughness: 0.15,
+        metalness: 0.1,
+        transmission: 0.28,
+        depthWrite: false,
+      });
+      const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+      shellMesh.position.y = 0.16;
+      group.add(shellMesh);
+
+      const wireGeo = new THREE.EdgesGeometry(shellGeo);
+      const wireMat = new THREE.LineBasicMaterial({
+        color: initialColor,
+        transparent: true,
+        opacity: 0.52,
+      });
+      const wireMesh = new THREE.LineSegments(wireGeo, wireMat);
+      wireMesh.position.y = 0.16;
+      group.add(wireMesh);
+
+      // 5. Crown Orbiting Telemetry Ring
+      const haloGeo = new THREE.TorusGeometry(0.68, 0.03, 12, 48);
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: initialColor,
+        transparent: true,
+        opacity: 0.85,
+      });
+      const haloRing = new THREE.Mesh(haloGeo, haloMat);
+      haloRing.rotation.x = Math.PI / 2 - 0.26;
+      group.add(haloRing);
+
+      // 6. Ground Expanding AQI Pulse Ring
+      const pulseGeo = new THREE.RingGeometry(0.76, 0.86, 48);
+      pulseGeo.rotateX(-Math.PI / 2);
+      const pulseMat = new THREE.MeshBasicMaterial({
+        color: initialColor,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const pulseRing = new THREE.Mesh(pulseGeo, pulseMat);
+      pulseRing.position.y = 0.06;
+      group.add(pulseRing);
+
+      // 7. 2024 Ghost Baseline Reference Ring (illuminates in Chapter 5 to highlight 2025 surge)
+      const baselineGeo = new THREE.TorusGeometry(0.62, 0.025, 10, 48);
+      baselineGeo.rotateX(Math.PI / 2);
+      const baselineMat = new THREE.MeshBasicMaterial({
+        color: '#38bdf8',
+        transparent: true,
+        opacity: 0,
+      });
+      const baselineRing = new THREE.Mesh(baselineGeo, baselineMat);
+      baselineRing.position.y = 1.8;
+      group.add(baselineRing);
+
+      // 8. Local Colored Glow PointLight
+      const light = new THREE.PointLight(initialColor, 5.2, 11.5, 1.8);
+      light.position.set(0, 2.8, 0);
+      group.add(light);
+
+      const startH = heightNormToUnits(snap.heightNorm);
+      coreMesh.scale.y = startH;
+      shellMesh.scale.y = startH + 0.22;
+      wireMesh.scale.y = startH + 0.22;
+
+      cityRigs[id] = {
+        id,
+        group,
+        coreMesh,
+        coreMat,
+        shellMesh,
+        shellMat,
+        wireMesh,
+        wireMat,
+        haloRing,
+        haloMat,
+        pulseRing,
+        pulseMat,
+        popDiscMat,
+        popRingMat,
+        popTicksGroup,
+        baselineRing,
+        baselineMat,
+        light,
+        currentHeight: startH,
+        currentBaselineHeight: startH * 0.85,
+        currentColor: initialColor.clone(),
+        currentIntensity: snap.particleIntensity,
+        currentBaselineOpacity: 0,
+        popRadius,
+      };
+    }
+
+    // Atmospheric Wind Corridor Arcs + Dedicated HP -> HN Dispersion Plume Arc (Chapter 3)
+    const hpPos = CITY_STAGE_POSITIONS.Haiphong;
+    const hnPos = CITY_STAGE_POSITIONS.Hanoi;
+    const hcmPos = CITY_STAGE_POSITIONS['Ho Chi Minh City'];
+
+    const dispersionCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(hpPos.x, 3.6, hpPos.z),
+      new THREE.Vector3((hpPos.x + hnPos.x) / 2 + 0.15, 5.1, (hpPos.z + hnPos.z) / 2 - 0.35),
+      new THREE.Vector3(hnPos.x, 3.1, hnPos.z),
+    ]);
+    const dispersionLineGeo = new THREE.BufferGeometry().setFromPoints(
+      dispersionCurve.getPoints(48),
+    );
+    const dispersionLineMat = new THREE.LineBasicMaterial({
+      color: '#c084fc',
+      transparent: true,
+      opacity: 0.18,
+    });
+    scene.add(new THREE.Line(dispersionLineGeo, dispersionLineMat));
+
+    const northSouthArc = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(hnPos.x, 0.85, hnPos.z),
+      new THREE.Vector3(0.2, 4.3, 0.1),
+      new THREE.Vector3(hcmPos.x, 0.85, hcmPos.z),
+    ]);
+    const nsArcLineGeo = new THREE.BufferGeometry().setFromPoints(
+      northSouthArc.getPoints(56),
+    );
+    const nsArcLineMat = new THREE.LineBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.24,
+    });
+    scene.add(new THREE.Line(nsArcLineGeo, nsArcLineMat));
+
+    // Unified 2,520-Particle Dynamic Pollution System (THREE.Points with per-vertex colors)
+    const particlePositions = new Float32Array(TOTAL_POLLUTION_PARTICLES * 3);
+    const particleColors = new Float32Array(TOTAL_POLLUTION_PARTICLES * 3);
+
+    // Seed metadata per particle
+    const pCityIdx = new Uint8Array(TOTAL_POLLUTION_PARTICLES);
+    const pSlotNorm = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pBaseAngle = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pRadiusNorm = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pHeightNorm = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pSpeedSeed = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pShadeSeed = new Float32Array(TOTAL_POLLUTION_PARTICLES);
+    const pPlumeOffset = new Float32Array(TOTAL_POLLUTION_PARTICLES * 2); // lateral/vertical spread for HP->HN plume
+
+    for (let c = 0; c < CITY_IDS.length; c++) {
+      const cityId = CITY_IDS[c];
+      const anchor = CITY_STAGE_POSITIONS[cityId];
+      for (let local = 0; local < PARTICLES_PER_CITY; local++) {
+        const idx = c * PARTICLES_PER_CITY + local;
+        const slotNorm = local / PARTICLES_PER_CITY;
+        const angle = Math.random() * Math.PI * 2;
+        const radiusNorm = 0.28 + Math.random() * 1.25;
+        const hNorm = Math.random();
+
+        pCityIdx[idx] = c;
+        pSlotNorm[idx] = slotNorm;
+        pBaseAngle[idx] = angle;
+        pRadiusNorm[idx] = radiusNorm;
+        pHeightNorm[idx] = hNorm;
+        pSpeedSeed[idx] = 0.65 + Math.random() * 0.75;
+        pShadeSeed[idx] = 0.78 + Math.random() * 0.34;
+        pPlumeOffset[idx * 2] = (Math.random() - 0.5) * 0.95;
+        pPlumeOffset[idx * 2 + 1] = (Math.random() - 0.5) * 0.85;
+
+        particlePositions[idx * 3] = anchor.x + Math.cos(angle) * radiusNorm;
+        particlePositions[idx * 3 + 1] = 0.4 + hNorm * 3.5;
+        particlePositions[idx * 3 + 2] = anchor.z + Math.sin(angle) * radiusNorm;
+
+        const baseCol = new THREE.Color(initialSnaps[cityId].accentHex);
+        particleColors[idx * 3] = baseCol.r;
+        particleColors[idx * 3 + 1] = baseCol.g;
+        particleColors[idx * 3 + 2] = baseCol.b;
+      }
+    }
+
+    const pollutionGeo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(particlePositions, 3);
+    const colAttr = new THREE.BufferAttribute(particleColors, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    colAttr.setUsage(THREE.DynamicDrawUsage);
+    pollutionGeo.setAttribute('position', posAttr);
+    pollutionGeo.setAttribute('color', colAttr);
+
+    const pollutionMat = new THREE.PointsMaterial({
+      size: 0.24,
+      map: glowTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const pollutionPoints = new THREE.Points(pollutionGeo, pollutionMat);
+    scene.add(pollutionPoints);
+
+    // Responsive ResizeObserver
+    const resizeObserver = new ResizeObserver(() => {
+      const nextW = container.clientWidth;
+      const nextH = container.clientHeight;
+      if (nextW > 0 && nextH > 0) {
+        camera.aspect = nextW / nextH;
+        camera.updateProjectionMatrix();
+        renderer.setSize(nextW, nextH);
+      }
+    });
+    resizeObserver.observe(container);
+
+    // Background processing conservation (Modern Web Guidance: content-visibility + tab visibility)
+    let isSkippedByBrowser = false;
+    const handleContentVisibility = (event: Event) => {
+      const cvEvent = event as Event & { skipped?: boolean };
+      isSkippedByBrowser = Boolean(cvEvent.skipped);
+    };
+    wrapper?.addEventListener(
+      'contentvisibilityautostatechange',
+      handleContentVisibility,
+    );
+
+    const tempVec = new THREE.Vector3();
+    const plumeVec = new THREE.Vector3();
+    const targetCol = new THREE.Color();
+    const hpPlumeStartCol = new THREE.Color('#c084fc');
+    const hpPlumeEndCol = new THREE.Color('#ef4444');
+    const no2WarmAmber = new THREE.Color('#fb923c');
+    const no2HotCrimson = new THREE.Color('#dc2626');
+    const scratchCol = new THREE.Color();
+
+    let rafId = 0;
+    let elapsed = 0;
+    let lastNow = performance.now();
+    let dispersionBlend = 0;
+
+    const animate = (now: number) => {
+      rafId = window.requestAnimationFrame(animate);
+      if (document.hidden || isSkippedByBrowser) {
+        lastNow = now;
+        return;
+      }
+
+      const dt = Math.min((now - lastNow) / 1000, 0.05);
+      lastNow = now;
+
+      const isPaused = pausedRef.current;
+      if (!isPaused) {
+        elapsed += dt;
+      }
+
+      const chapter = activeChapterRef.current;
+
+      // Smooth camera interpolation (lerp) between chapters
+      if (flyRequestRef.current.active) {
+        const lerpAlpha = isPaused ? 0.24 : 0.068;
+        camera.position.lerp(flyRequestRef.current.pos, lerpAlpha);
+        controls.target.lerp(flyRequestRef.current.target, lerpAlpha);
+        if (
+          camera.position.distanceTo(flyRequestRef.current.pos) < 0.05 &&
+          controls.target.distanceTo(flyRequestRef.current.target) < 0.05
+        ) {
+          flyRequestRef.current.active = false;
+        }
+      } else if (!isPaused && chapter.id === 'overview') {
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.42;
+      } else {
+        controls.autoRotate = false;
+      }
+
+      controls.update();
+
+      // Smoothly blend Chapter 3 HP -> HN dispersion plume
+      const targetDispersion = chapter.dispersionActive ? 1 : 0;
+      dispersionBlend += (targetDispersion - dispersionBlend) * 0.08;
+      dispersionLineMat.opacity =
+        0.1 + dispersionBlend * (0.58 + Math.sin(elapsed * 4.2) * 0.16);
+      nsArcLineMat.opacity =
+        chapter.spectrumMode === 'no2-amber-red' ? 0.34 : 0.22;
+      nsArcLineMat.color.set(
+        chapter.spectrumMode === 'no2-amber-red' ? '#fb923c' : '#38bdf8',
+      );
+
+      const viewW = container.clientWidth;
+      const viewH = container.clientHeight;
+
+      // Update 3 hologram city towers & population rings
+      for (const id of CITY_IDS) {
+        const rig = cityRigs[id];
+        const snap = chapter.snapshots[id];
+        const targetH = heightNormToUnits(snap.heightNorm);
+        targetCol.set(snap.accentHex);
+
+        rig.currentHeight += (targetH - rig.currentHeight) * 0.085;
+        rig.currentColor.lerp(targetCol, 0.09);
+        rig.currentIntensity +=
+          (snap.particleIntensity - rig.currentIntensity) * 0.08;
+
+        rig.coreMesh.scale.y = rig.currentHeight;
+        rig.shellMesh.scale.y = rig.currentHeight + 0.22;
+        rig.wireMesh.scale.y = rig.currentHeight + 0.22;
+
+        const focusBoost = snap.focused ? 1.0 : 0.65;
+        rig.coreMat.color.copy(rig.currentColor);
+        rig.coreMat.emissive.copy(rig.currentColor);
+        rig.coreMat.emissiveIntensity = 1.05 + focusBoost * 0.7;
+
+        rig.shellMat.color.copy(rig.currentColor);
+        rig.shellMat.emissive.copy(rig.currentColor);
+        rig.shellMat.opacity = 0.16 + focusBoost * 0.14;
+
+        rig.wireMat.color.copy(rig.currentColor);
+        rig.wireMat.opacity = 0.28 + focusBoost * 0.32;
+
+        rig.haloMat.color.copy(rig.currentColor);
+        rig.pulseMat.color.copy(rig.currentColor);
+        rig.light.color.copy(rig.currentColor);
+        rig.light.position.y = rig.currentHeight + 0.9;
+        rig.light.intensity = 3.4 + rig.currentIntensity * 6.4 * focusBoost;
+
+        // Population rings emphasize clearly in Chapter 1 (Nghịch lý dân số)
+        const popEmphasis = chapter.id === 'overview' ? 1.0 : 0.58;
+        rig.popDiscMat.opacity = 0.09 + popEmphasis * 0.11;
+        rig.popRingMat.opacity = 0.45 + popEmphasis * 0.45;
+
+        // 2024 Ghost Baseline Ring in Chapter 5
+        const targetBaseOpacity = snap.baselineHeightNorm !== null ? 0.92 : 0;
+        rig.currentBaselineOpacity +=
+          (targetBaseOpacity - rig.currentBaselineOpacity) * 0.1;
+        rig.baselineMat.opacity = rig.currentBaselineOpacity;
+        if (snap.baselineHeightNorm !== null) {
+          const targetBaseH = heightNormToUnits(snap.baselineHeightNorm) + 0.16;
+          rig.currentBaselineHeight +=
+            (targetBaseH - rig.currentBaselineHeight) * 0.1;
+          rig.baselineRing.position.y = rig.currentBaselineHeight;
+        }
+        rig.baselineRing.visible = rig.currentBaselineOpacity > 0.02;
+
+        rig.haloRing.position.y = rig.currentHeight + 0.52;
+        if (!isPaused) {
+          rig.haloRing.rotation.z = elapsed * (0.55 + rig.currentIntensity * 0.6);
+          rig.popTicksGroup.rotation.y =
+            elapsed * (id === 'Ho Chi Minh City' ? -0.14 : 0.18);
+
+          const phaseOffset =
+            id === 'Haiphong' ? 0.33 : id === 'Ho Chi Minh City' ? 0.66 : 0;
+          const pulseCycle =
+            (elapsed * (0.45 + rig.currentIntensity * 0.45) + phaseOffset) % 1;
+          const pulseScale = 1 + pulseCycle * (0.7 + rig.currentIntensity * 1.15);
+          rig.pulseRing.scale.set(pulseScale, pulseScale, 1);
+          rig.pulseMat.opacity = (1 - pulseCycle) * (0.4 + focusBoost * 0.25);
+        }
+
+        // Project 3D crown position to 2D floating HUD pin
+        const el = labelRefs.current[id];
+        if (el && viewW > 0 && viewH > 0) {
+          tempVec.set(
+            rig.group.position.x,
+            rig.group.position.y + rig.currentHeight + 1.12,
+            rig.group.position.z,
+          );
+          tempVec.project(camera);
+          const visible = tempVec.z < 1 && tempVec.z > -1;
+          if (visible) {
+            const pinShiftX =
+              id === 'Hanoi' ? -34 : id === 'Haiphong' ? 34 : 0;
+            const x = (tempVec.x * 0.5 + 0.5) * viewW + pinShiftX;
+            const y = (-tempVec.y * 0.5 + 0.5) * viewH;
+            el.style.opacity = '1';
+            el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          } else {
+            el.style.opacity = '0';
+          }
+        }
+      }
+
+      // Update unified 2,520 pollution particles (density, flight speed, color & HP->HN plume)
+      const isNo2Spectrum = chapter.spectrumMode === 'no2-amber-red';
+      const maxCityIntensity = Math.max(
+        cityRigs.Hanoi.currentIntensity,
+        cityRigs.Haiphong.currentIntensity,
+        cityRigs['Ho Chi Minh City'].currentIntensity,
+      );
+      pollutionMat.size = 0.2 + maxCityIntensity * 0.14;
+
+      for (let i = 0; i < TOTAL_POLLUTION_PARTICLES; i++) {
+        const cIdx = pCityIdx[i];
+        const cityId = CITY_IDS[cIdx];
+        const rig = cityRigs[cityId];
+        const anchor = CITY_STAGE_POSITIONS[cityId];
+        const intensity = rig.currentIntensity;
+        const slot = pSlotNorm[i];
+        const localIdx = i - cIdx * PARTICLES_PER_CITY;
+
+        // Concentration-driven particle density (low concentration -> fewer active visible particles)
+        const activeDensityCutoff = 0.22 + intensity * 0.78;
+        const densityFade =
+          slot <= activeDensityCutoff
+            ? 1.0
+            : Math.max(0, 1 - (slot - activeDensityCutoff) * 7.5);
+
+        // Concentration-driven flight velocity
+        const speedFactor = (0.38 + intensity * 1.95) * pSpeedSeed[i];
+
+        // Chapter 3: Dedicated Hải Phòng -> Hà Nội dispersion plume particles
+        const isDispersionParticle =
+          cIdx === 1 && localIdx < DISPERSION_PARTICLE_QUOTA && dispersionBlend > 0.04;
+
+        if (isDispersionParticle) {
+          let t = pHeightNorm[i];
+          if (!isPaused) {
+            t = (t + dt * (0.28 + pSpeedSeed[i] * 0.18)) % 1;
+            pHeightNorm[i] = t;
+          }
+
+          dispersionCurve.getPointAt(t, plumeVec);
+          const swirlX =
+            Math.cos(elapsed * 2.4 + pBaseAngle[i]) * 0.28 * pPlumeOffset[i * 2];
+          const swirlY =
+            Math.sin(elapsed * 2.1 + pBaseAngle[i]) * 0.25 * pPlumeOffset[i * 2 + 1];
+
+          const plumeX = plumeVec.x + pPlumeOffset[i * 2] * 0.55 + swirlX;
+          const plumeY = plumeVec.y + pPlumeOffset[i * 2 + 1] * 0.5 + swirlY;
+          const plumeZ = plumeVec.z + pPlumeOffset[i * 2] * 0.35;
+
+          // Blend smoothly from Haiphong orbit into HP->HN plume stream
+          const orbitAngle = pBaseAngle[i] + elapsed * speedFactor;
+          const orbitR = 0.65 + pRadiusNorm[i] * 1.2;
+          const orbitX = anchor.x + Math.cos(orbitAngle) * orbitR;
+          const orbitY = 0.5 + t * (rig.currentHeight + 1.2);
+          const orbitZ = anchor.z + Math.sin(orbitAngle) * orbitR;
+
+          particlePositions[i * 3] =
+            orbitX + (plumeX - orbitX) * dispersionBlend;
+          particlePositions[i * 3 + 1] =
+            orbitY + (plumeY - orbitY) * dispersionBlend;
+          particlePositions[i * 3 + 2] =
+            orbitZ + (plumeZ - orbitZ) * dispersionBlend;
+
+          scratchCol
+            .copy(hpPlumeStartCol)
+            .lerp(hpPlumeEndCol, t)
+            .multiplyScalar(pShadeSeed[i]);
+          particleColors[i * 3] = scratchCol.r;
+          particleColors[i * 3 + 1] = scratchCol.g;
+          particleColors[i * 3 + 2] = scratchCol.b;
+          continue;
+        }
+
+        // Standard orbital & updraft pollution cloud around each city hologram
+        let hNorm = pHeightNorm[i];
+        if (!isPaused) {
+          hNorm += dt * (0.08 + intensity * 0.22) * pSpeedSeed[i];
+          if (hNorm > 1) hNorm -= 1;
+          pHeightNorm[i] = hNorm;
+        }
+
+        const angle =
+          pBaseAngle[i] +
+          elapsed * speedFactor * (0.55 + (1 - Math.min(pRadiusNorm[i], 1.2) * 0.45));
+        const spreadScale = 0.72 + intensity * 0.95;
+        const r =
+          (0.45 + pRadiusNorm[i] * (0.65 + rig.popRadius * 0.42)) * spreadScale;
+
+        particlePositions[i * 3] = anchor.x + Math.cos(angle) * r;
+        particlePositions[i * 3 + 1] =
+          0.42 + hNorm * (rig.currentHeight + 1.35);
+        particlePositions[i * 3 + 2] = anchor.z + Math.sin(angle) * r;
+
+        if (isNo2Spectrum) {
+          // Chapter 4 NO2 amber-orange-red spectrum (intensifies toward crimson on TP.HCM)
+          const heatMix = Math.min(1, intensity * 0.85 + hNorm * 0.25);
+          scratchCol.copy(no2WarmAmber).lerp(no2HotCrimson, heatMix);
+        } else {
+          scratchCol.copy(rig.currentColor);
+        }
+
+        const brightness = densityFade * pShadeSeed[i];
+        particleColors[i * 3] = scratchCol.r * brightness;
+        particleColors[i * 3 + 1] = scratchCol.g * brightness;
+        particleColors[i * 3 + 2] = scratchCol.b * brightness;
+      }
+
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+
+      if (!isPaused) {
+        skyStars.rotation.y = elapsed * 0.006;
+      }
+
+      renderer.render(scene, camera);
+    };
+
+    rafId = window.requestAnimationFrame(animate);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      wrapper?.removeEventListener(
+        'contentvisibilityautostatechange',
+        handleContentVisibility,
+      );
+      controls.removeEventListener('start', onControlStart);
+      controls.dispose();
+      resizeObserver.disconnect();
+      disposeThreeSceneResources(scene);
+      glowTex.dispose();
+      renderer.dispose();
+      try {
+        const gl = renderer.getContext();
+        if (gl && !gl.isContextLost()) {
+          renderer.forceContextLoss();
+        }
+      } catch {
+        // Ignore context-loss cleanup errors in non-standard WebGL environments
+      }
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  const handleCityPinClick = (id: CityId) => {
+    const targetChapter: StoryChapterId =
+      id === 'Hanoi' ? 'hanoi' : id === 'Haiphong' ? 'haiphong' : 'hcmc';
+    selectChapter(targetChapter);
+  };
+
+  return (
+    <div
+      ref={stageWrapperRef}
+      style={{
+        contentVisibility: 'auto',
+        containIntrinsicSize: 'auto 680px',
+      }}
+      className="relative h-[calc(100dvh-6.75rem)] min-h-[620px] w-full overflow-hidden bg-canvas"
+    >
+      {/* Full-viewport Three.js WebGL Canvas */}
+      <div
+        ref={mountRef}
+        className="h-full w-full cursor-grab active:cursor-grabbing"
+        aria-label="Sân khấu 3D Hologram chất lượng không khí 3 đô thị Việt Nam"
+      />
+
+      {webglError && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/92 p-6 text-center">
+          <div className="glass-panel max-w-md rounded-2xl p-6">
+            <p className="text-base font-semibold text-slate-100">
+              Trình duyệt không hỗ trợ WebGL
+            </p>
+            <p className="mt-2 text-sm text-slate-400">
+              Vui lòng bật tăng tốc phần cứng (Hardware Acceleration) hoặc chuyển
+              sang Data Lab (phím 1) để xem toàn bộ biểu đồ và mô hình ML.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Projected 3D-to-2D Floating City Hologram Pins */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {CITY_IDS.map((id) => {
+          const snap = activeChapter.snapshots[id];
+          const pinGlow =
+            activeChapter.spectrumMode === 'no2-amber-red'
+              ? 'rgba(249, 115, 22, 0.42)'
+              : getAqiStyle(snap.aqi).glowRgba;
+
+          return (
+            <button
+              key={id}
+              ref={(el) => {
+                labelRefs.current[id] = el;
+              }}
+              type="button"
+              onClick={() => handleCityPinClick(id)}
+              style={{
+                opacity: 0,
+                willChange: 'transform',
+                boxShadow: `0 0 26px -8px ${pinGlow}`,
+              }}
+              className={`pointer-events-auto absolute top-0 left-0 cursor-pointer rounded-xl border px-3 py-2 text-left backdrop-blur-md transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                snap.focused
+                  ? 'border-slate-500/80 bg-slate-950/88'
+                  : 'border-slate-800/80 bg-slate-950/75'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: snap.accentHex }}
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-bold tracking-tight text-slate-50">
+                  {snap.nameVi}
+                </span>
+                <span
+                  className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
+                  style={{
+                    color: snap.accentHex,
+                    borderColor: `${snap.accentHex}66`,
+                    backgroundColor: `${snap.accentHex}1f`,
+                  }}
+                >
+                  {snap.pinMetricLabel}
+                </span>
+              </div>
+              <div className="mt-1 font-mono text-[10px] text-slate-300">
+                {snap.pinSubLabel}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Top HUD Overlay: Left Hero Storytelling Card + Right Controls & AudioSonifier */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-start justify-between gap-3 sm:top-5 sm:right-6 sm:left-6">
+        {/* Top-Left: Chapter Narrative & Hero Number Card */}
+        <article
+          aria-label={`Chương ${activeChapter.index + 1}: ${activeChapter.title}`}
+          className="glass-panel pointer-events-auto w-full max-w-[436px] rounded-2xl p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
+            <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
+              CHƯƠNG {activeChapter.chapterCode}
+            </span>
+            <span
+              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5"
+              style={{
+                color: activeChapter.heroAccentHex,
+                borderColor: `${activeChapter.heroAccentHex}55`,
+                backgroundColor: `${activeChapter.heroAccentHex}18`,
+              }}
+            >
+              {activeChapter.dispersionActive && (
+                <Flame className="h-3 w-3" aria-hidden="true" />
+              )}
+              {activeChapter.badgeLabel}
+            </span>
+          </div>
+
+          <h2 className="mt-2 text-base font-bold tracking-tight text-slate-50 sm:text-lg">
+            {activeChapter.title}
+          </h2>
+
+          {/* Hero Number Display */}
+          <div className="mt-2.5 flex items-baseline gap-2.5 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3.5 py-2.5">
+            <span
+              className="font-mono text-2xl font-extrabold tracking-tight tabular-nums sm:text-3xl"
+              style={{ color: activeChapter.heroAccentHex }}
+            >
+              {activeChapter.heroValue}
+            </span>
+            <div className="min-w-0">
+              <div className="font-mono text-[11px] font-semibold text-slate-200">
+                {activeChapter.heroUnit}
+              </div>
+              <div className="text-[11px] leading-snug text-slate-400">
+                {activeChapter.heroCaption}
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-2.5 text-xs leading-relaxed text-slate-300">
+            {activeChapter.summary}
+          </p>
+
+          {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
+          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-800/80 pt-3">
+            {activeChapter.stats.map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-xl border border-slate-800/80 bg-slate-950/65 px-2.5 py-1.5"
+              >
+                <div className="truncate text-[10px] text-slate-400">
+                  {stat.label}
+                </div>
+                <div
+                  className={`mt-0.5 font-mono text-[11px] font-bold tabular-nums ${getStatToneClass(stat.tone)}`}
+                >
+                  {stat.value}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Population Scale Legend (8.05M - 2.63M - 14.00M) */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400">
+            <span className="inline-flex items-center gap-1 font-medium text-slate-300">
+              <Users className="h-3 w-3 text-sky-400" aria-hidden="true" />
+              Vòng dân số:
+            </span>
+            <div className="flex items-center gap-2.5 font-mono tabular-nums">
+              {CITY_IDS.map((id) => {
+                const snap = activeChapter.snapshots[id];
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleCityPinClick(id)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-slate-300 transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+                  >
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: CITY_BRAND_COLORS[id].stroke }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {CITY_BRAND_COLORS[id].shortVi}{' '}
+                      {snap.populationMillionsLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </article>
+
+        {/* Top-Right Stack: Motion/Camera Toolbar + AudioSonifier */}
+        <div className="flex flex-col items-end gap-2.5">
+          <div className="glass-panel pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl p-1.5">
+            <span className="hidden items-center gap-1 px-2 font-mono text-[10px] text-slate-400 sm:inline-flex">
+              <Wind className="h-3 w-3 text-sky-400" aria-hidden="true" />
+              {formatViNumber(TOTAL_POLLUTION_PARTICLES, 0)} hạt 3D
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setMotionPaused((p) => !p)}
+              aria-pressed={motionPaused}
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:text-sky-200 focus-visible:outline-2 focus-visible:outline-sky-400"
+            >
+              {motionPaused ? (
+                <>
+                  <Play
+                    className="h-3.5 w-3.5 text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span>Tiếp tục 3D</span>
+                </>
+              ) : (
+                <>
+                  <Pause className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                  <span>Tạm dừng 3D</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCameraNonce((n) => n + 1)}
+              title="Đặt lại góc quay camera của chương hiện tại"
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Đặt lại góc</span>
+            </button>
+          </div>
+
+          <AudioSonifier
+            bundle={bundle}
+            syncedAqi={activeChapter.defaultSonifierAqi}
+            syncedContext={activeChapter.defaultSonifierContext}
+            syncKey={activeChapter.id}
+          />
+        </div>
+      </div>
+
+      {/* Bottom Dock: 5-Chapter Storytelling Toolbar (ArrowLeft / ArrowRight + Click) */}
+      <div className="pointer-events-none absolute right-3 bottom-3 left-3 z-10 flex flex-col items-center gap-2 sm:right-6 sm:bottom-5 sm:left-6">
+        <div
+          role="toolbar"
+          aria-label="Thanh chuyển 5 chương dẫn chuyện 3D"
+          className="glass-panel pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl p-1.5"
+        >
+          <button
+            type="button"
+            onClick={() => selectChapter(stepChapterId(chapterId, -1))}
+            aria-label="Chương trước (Phím mũi tên trái)"
+            title="Chương trước (←)"
+            className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <div
+            role="group"
+            aria-label="Danh sách 5 chương"
+            className="flex flex-wrap items-center justify-center gap-1"
+          >
+            {chapters.map((chap) => {
+              const active = chap.id === chapterId;
+              return (
+                <button
+                  key={chap.id}
+                  type="button"
+                  onClick={() => selectChapter(chap.id)}
+                  aria-pressed={active}
+                  className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                    active
+                      ? 'bg-sky-500/25 text-sky-50 ring-1 ring-sky-400/60'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`}
+                >
+                  <span
+                    className={`font-mono text-[10px] ${
+                      active ? 'text-sky-300' : 'text-slate-500'
+                    }`}
+                  >
+                    0{chap.index + 1}
+                  </span>
+                  <span>{chap.shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => selectChapter(stepChapterId(chapterId, 1))}
+            aria-label="Chương tiếp theo (Phím mũi tên phải)"
+            title="Chương tiếp theo (→)"
+            className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        <p className="hidden font-mono text-[11px] text-slate-400/90 sm:block">
+          Phím ← / → chuyển 5 chương · Phím M bật/tắt âm thanh AQI · Kéo chuột
+          xoay 360° · Nhấn thẻ thành phố để bay camera
+        </p>
+      </div>
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {chapterAnnouncement}
+      </p>
+    </div>
+  );
+}

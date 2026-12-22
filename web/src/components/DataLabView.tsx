@@ -23,6 +23,7 @@ import {
 } from '../lib/aqiScale';
 import { loadRfModel } from '../lib/dataLoader';
 import { scrollToTargetAndHighlight } from '../lib/scrollHighlight';
+import type { StoryChapterId } from '../lib/stageStory';
 import { MlLabSection } from './lab/MlLabSection';
 import { NumpyAnalyticsSection } from './lab/NumpyAnalyticsSection';
 import { OpenMeteoLiveCard } from './lab/OpenMeteoLiveCard';
@@ -62,7 +63,7 @@ interface DataLabViewProps {
   onClearCommand: () => void;
   onOpenStageScene: (
     scene: 'storytelling' | 'n95',
-    chapter?: 'overview' | 'hanoi' | 'haiphong' | 'hcmc' | 'timeline',
+    chapter?: StoryChapterId,
   ) => void;
 }
 
