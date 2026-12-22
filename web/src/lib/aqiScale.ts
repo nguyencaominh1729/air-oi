@@ -66,27 +66,47 @@ export function getAqiStyle(aqi: number): AqiVisualStyle {
   };
 }
 
-export const CITY_BRAND_COLORS: Record<
-  CityId,
-  { stroke: string; fill: string; chipClass: string; nameVi: string }
-> = {
+export interface CityBrandStyle {
+  stroke: string;
+  fill: string;
+  chipClass: string;
+  textClass: string;
+  borderClass: string;
+  dotClass: string;
+  nameVi: string;
+  shortVi: string;
+}
+
+export const CITY_BRAND_COLORS: Record<CityId, CityBrandStyle> = {
   Hanoi: {
-    stroke: '#f97316',
-    fill: 'rgba(249, 115, 22, 0.16)',
-    chipClass: 'border-orange-500/40 bg-orange-500/15 text-orange-200',
+    stroke: '#38BDF8',
+    fill: 'rgba(56, 189, 248, 0.16)',
+    chipClass: 'border-sky-400/50 bg-sky-400/15 text-sky-100',
+    textClass: 'text-[#38BDF8]',
+    borderClass: 'border-[#38BDF8]/45',
+    dotClass: 'bg-[#38BDF8]',
     nameVi: 'Hà Nội',
+    shortVi: 'HN',
   },
   Haiphong: {
-    stroke: '#a855f7',
-    fill: 'rgba(168, 85, 247, 0.16)',
-    chipClass: 'border-purple-500/40 bg-purple-500/15 text-purple-200',
+    stroke: '#FB923C',
+    fill: 'rgba(251, 146, 60, 0.16)',
+    chipClass: 'border-orange-400/50 bg-orange-400/15 text-orange-100',
+    textClass: 'text-[#FB923C]',
+    borderClass: 'border-[#FB923C]/45',
+    dotClass: 'bg-[#FB923C]',
     nameVi: 'Hải Phòng',
+    shortVi: 'HP',
   },
   'Ho Chi Minh City': {
-    stroke: '#38bdf8',
-    fill: 'rgba(56, 189, 248, 0.16)',
-    chipClass: 'border-sky-500/40 bg-sky-500/15 text-sky-200',
+    stroke: '#34D399',
+    fill: 'rgba(52, 211, 153, 0.16)',
+    chipClass: 'border-emerald-400/50 bg-emerald-400/15 text-emerald-100',
+    textClass: 'text-[#34D399]',
+    borderClass: 'border-[#34D399]/45',
+    dotClass: 'bg-[#34D399]',
     nameVi: 'TP.HCM',
+    shortVi: 'HCM',
   },
 };
 

@@ -24,6 +24,53 @@ function isPointerOutsideRect(
   );
 }
 
+function getCommandAccent(command: QuickJumpCommand): {
+  iconClass: string;
+  badgeClass: string;
+  targetHint: string;
+} {
+  if (command.mode === 'stage') {
+    return {
+      iconClass: 'border-sky-400/35 bg-sky-400/15 text-sky-300',
+      badgeClass: 'bg-sky-400/15 text-sky-300',
+      targetHint: '#stage',
+    };
+  }
+  if (command.id === 'hanoi-baseline') {
+    return {
+      iconClass: 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-[#38BDF8]',
+      badgeClass: 'bg-[#38BDF8]/15 text-[#38BDF8]',
+      targetHint: 'KPI Hà Nội',
+    };
+  }
+  if (command.id === 'haiphong-peak') {
+    return {
+      iconClass: 'border-[#FB923C]/45 bg-[#FB923C]/15 text-[#FB923C]',
+      badgeClass: 'bg-[#FB923C]/15 text-[#FB923C]',
+      targetHint: 'Tuần 16–22/05',
+    };
+  }
+  if (command.id === 'hcmc-no2') {
+    return {
+      iconClass: 'border-[#34D399]/45 bg-[#34D399]/15 text-[#34D399]',
+      badgeClass: 'bg-[#34D399]/15 text-[#34D399]',
+      targetHint: 'Chuỗi NO2',
+    };
+  }
+  if (command.id === 'who-2021') {
+    return {
+      iconClass: 'border-[#34D399]/45 bg-[#34D399]/15 text-[#34D399]',
+      badgeClass: 'bg-[#34D399]/15 text-[#34D399]',
+      targetHint: 'WHO & NumPy',
+    };
+  }
+  return {
+    iconClass: 'border-emerald-400/45 bg-emerald-400/15 text-emerald-300',
+    badgeClass: 'bg-emerald-400/15 text-emerald-300',
+    targetHint: 'ML Lab',
+  };
+}
+
 export function CommandPalette({
   isOpen,
   onClose,
@@ -176,6 +223,7 @@ export function CommandPalette({
             filteredCommands.map((command, index) => {
               const isSelected = index === safeActiveIndex;
               const isStage = command.mode === 'stage';
+              const accent = getCommandAccent(command);
 
               return (
                 <li
@@ -189,17 +237,13 @@ export function CommandPalette({
                     onClick={() => handleChoose(command)}
                     className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-emerald-400 ${
                       isSelected
-                        ? 'bg-slate-800/95 text-slate-50 ring-1 ring-slate-700'
+                        ? 'bg-slate-800/95 text-slate-50 ring-1 ring-slate-600'
                         : 'text-slate-300 hover:bg-slate-800/60'
                     }`}
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <span
-                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                          isStage
-                            ? 'border-sky-500/30 bg-sky-500/15 text-sky-300'
-                            : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300'
-                        }`}
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${accent.iconClass}`}
                       >
                         {isStage ? (
                           <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -216,13 +260,9 @@ export function CommandPalette({
                             {command.label}
                           </span>
                           <span
-                            className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium ${
-                              isStage
-                                ? 'bg-sky-500/15 text-sky-300'
-                                : 'bg-emerald-500/15 text-emerald-300'
-                            }`}
+                            className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold ${accent.badgeClass}`}
                           >
-                            #{command.mode}
+                            {accent.targetHint}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-xs text-slate-400">
@@ -233,7 +273,7 @@ export function CommandPalette({
                     <ArrowRight
                       className={`h-4 w-4 shrink-0 transition-transform duration-150 ${
                         isSelected
-                          ? 'translate-x-0.5 text-emerald-400'
+                          ? 'translate-x-0.5 text-sky-300'
                           : 'text-slate-600'
                       }`}
                       aria-hidden="true"

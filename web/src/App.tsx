@@ -24,6 +24,7 @@ export function App() {
   const [activeCommand, setActiveCommand] = useState<QuickJumpCommand | null>(
     null,
   );
+  const [commandSeq, setCommandSeq] = useState(0);
   const [bundle, setBundle] = useState<AirQualityBundle | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +125,7 @@ export function App() {
   const handleSelectCommand = useCallback(
     (command: QuickJumpCommand) => {
       setActiveCommand(command);
+      setCommandSeq((seq) => seq + 1);
       if (command.mode === 'stage') {
         if (command.id === 'n95-shield') {
           handleOpenStageScene('n95');
@@ -153,6 +155,7 @@ export function App() {
             error={error}
             onRetry={() => setReloadNonce((n) => n + 1)}
             activeCommand={activeCommand}
+            commandSeq={commandSeq}
             onClearCommand={() => setActiveCommand(null)}
             onOpenStageScene={handleOpenStageScene}
           />

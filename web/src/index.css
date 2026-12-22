@@ -47,24 +47,34 @@ body {
   overflow-x: hidden;
 }
 
-/* Subtle glass telemetry surface */
+/* Subtle glass telemetry surface — tuned for lecture-hall projector legibility */
 .glass-panel {
   background: linear-gradient(
-    155deg,
-    rgb(15 23 42 / 0.84) 0%,
-    rgb(9 14 28 / 0.78) 100%
+    160deg,
+    rgb(13 21 39 / 0.92) 0%,
+    rgb(7 12 24 / 0.9) 100%
   );
   backdrop-filter: blur(16px);
-  border: 1px solid rgb(148 163 184 / 0.14);
+  border: 1px solid rgb(148 163 184 / 0.2);
   box-shadow:
-    0 20px 50px -24px rgb(0 0 0 / 0.85),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.06);
+    0 22px 52px -26px rgb(0 0 0 / 0.88),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.08);
+}
+
+.editorial-rule {
+  background: linear-gradient(
+    90deg,
+    rgb(56 189 248 / 0.45) 0%,
+    rgb(148 163 184 / 0.22) 38%,
+    transparent 100%
+  );
+  height: 1px;
 }
 
 .hud-grid-bg {
   background-image:
-    linear-gradient(to right, rgb(56 189 248 / 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(56 189 248 / 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgb(56 189 248 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(56 189 248 / 0.06) 1px, transparent 1px);
   background-size: 36px 36px;
 }
 
@@ -76,17 +86,68 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgb(2 6 23 / 0.78);
+  background-color: rgb(2 6 23 / 0.82);
   backdrop-filter: blur(8px);
 }
 
-/* Custom subtle range sliders for ML Workbench & Timeline Scrubber */
+/* Custom accessible range sliders for ML Workbench & Timeline Scrubber */
 input[type="range"].air-slider {
   accent-color: #38bdf8;
+  height: 6px;
+}
+
+input[type="range"].air-slider:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 4px;
+  border-radius: 9999px;
+}
+
+/* Responsive scroll-region tables with sticky headers (Modern Web Guidance) */
+.table-scroll-region {
+  overflow: auto;
+  max-inline-size: 100%;
+  overscroll-behavior-x: contain;
+}
+
+.table-scroll-region:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+/* Command Palette target highlight ring */
+@keyframes jump-target-glow {
+  0% {
+    box-shadow:
+      0 0 0 2px var(--jump-accent, #38bdf8),
+      0 0 0 10px rgb(56 189 248 / 0.28),
+      0 22px 52px -26px rgb(0 0 0 / 0.88);
+  }
+  65% {
+    box-shadow:
+      0 0 0 2px var(--jump-accent, #38bdf8),
+      0 0 0 4px rgb(56 189 248 / 0.14),
+      0 22px 52px -26px rgb(0 0 0 / 0.88);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1px rgb(148 163 184 / 0.22),
+      0 22px 52px -26px rgb(0 0 0 / 0.88);
+  }
+}
+
+.jump-highlight-active {
+  border-color: var(--jump-accent, #38bdf8) !important;
+  box-shadow:
+    0 0 0 2px var(--jump-accent, #38bdf8),
+    0 22px 52px -26px rgb(0 0 0 / 0.88);
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .animate-pulse-slow {
     animation: pulse 3.2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .jump-highlight-active {
+    animation: jump-target-glow 2.1s cubic-bezier(0.22, 1, 0.36, 1) 1;
   }
 }
