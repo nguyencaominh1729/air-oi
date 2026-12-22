@@ -19,6 +19,20 @@ export interface MlPresetScenario {
   values: NumericFeatureMap;
 }
 
+export interface LiveCurrentNow {
+  timestamp: string;
+  hourLabel: string;
+  us_aqi: number;
+  pm2_5: number;
+  pm10: number;
+  carbon_monoxide: number;
+  nitrogen_dioxide: number;
+  sulphur_dioxide: number;
+  ozone: number;
+  aerosol_optical_depth: number;
+  uv_index: number;
+}
+
 export interface LiveCitySnapshot {
   city: CityId;
   cityNameVi: string;
@@ -27,6 +41,8 @@ export interface LiveCitySnapshot {
   observedLabel: string;
   features: NumericFeatureMap;
   featureVector: number[];
+  /** Hour-exact reading closest to current Vietnam time (falls back to daily mean when unavailable) */
+  currentNow?: LiveCurrentNow;
 }
 
 export interface LiveFeedResult {
@@ -324,14 +340,69 @@ export function parseOpenMeteoCityPayload(
 
   const citySummary = bundle.cities.find((c) => c.id === city);
 
+  // Pick the latest valid hourly observation <= current Vietnam local time (UTC+7)
+  const vnNow = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const vnIsoHour = `${vnNow.toISOString().slice(0, 13)}:00`;
+  let nowIdx = todayIndices[todayIndices.length - 1] ?? 0;
+  for (let k = todayIndices.length - 1; k >= 0; k--) {
+    const idx = todayIndices[k];
+    const ts = hourly.time[idx];
+    const aqiVal = hourly.us_aqi?.[idx];
+    const pmVal = hourly.pm2_5?.[idx];
+    if (
+      ts &&
+      typeof aqiVal === 'number' &&
+      Number.isFinite(aqiVal) &&
+      typeof pmVal === 'number' &&
+      Number.isFinite(pmVal)
+    ) {
+      if (ts <= vnIsoHour) {
+        nowIdx = idx;
+        break;
+      }
+      nowIdx = idx;
+    }
+  }
+
+  const pickAt = (
+    arr: ReadonlyArray<number | null> | undefined,
+    fallback: number,
+    digits: number,
+  ): number => {
+    const v = arr?.[nowIdx];
+    const resolved =
+      typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+    return Number(resolved.toFixed(digits));
+  };
+
+  const nowTs = hourly.time[nowIdx] ?? `${todayKey}T12:00`;
+  const currentNow: LiveCurrentNow = {
+    timestamp: nowTs,
+    hourLabel: nowTs.length >= 16 ? nowTs.slice(11, 16) : 'Hiện tại',
+    us_aqi: pickAt(hourly.us_aqi, features.us_aqi, 1),
+    pm2_5: pickAt(hourly.pm2_5, features.pm2_5, 1),
+    pm10: pickAt(hourly.pm10, features.pm10, 1),
+    carbon_monoxide: pickAt(hourly.carbon_monoxide, features.carbon_monoxide, 1),
+    nitrogen_dioxide: pickAt(hourly.nitrogen_dioxide, features.nitrogen_dioxide, 1),
+    sulphur_dioxide: pickAt(hourly.sulphur_dioxide, features.sulphur_dioxide, 1),
+    ozone: pickAt(hourly.ozone, features.ozone, 1),
+    aerosol_optical_depth: pickAt(
+      hourly.aerosol_optical_depth,
+      features.aerosol_optical_depth,
+      2,
+    ),
+    uv_index: pickAt(hourly.uv_index, features.uv_index, 2),
+  };
+
   return {
     city,
     cityNameVi: citySummary?.name_vi ?? city,
     source: 'live-api',
     referenceDate: todayKey,
-    observedLabel: `TB 24h Open-Meteo (${todayKey})`,
+    observedLabel: `LIVE Open-Meteo (${todayKey} · ${currentNow.hourLabel})`,
     features,
     featureVector: buildFeatureVector(bundle.ml.features, city, features),
+    currentNow,
   };
 }
 
@@ -359,6 +430,19 @@ export function extractOfflineFallbackSnapshots(
         citySummary.id,
         features,
       ),
+      currentNow: {
+        timestamp: `${refDate}T12:00`,
+        hourLabel: refDate,
+        us_aqi: features.us_aqi,
+        pm2_5: features.pm2_5,
+        pm10: features.pm10,
+        carbon_monoxide: features.carbon_monoxide,
+        nitrogen_dioxide: features.nitrogen_dioxide,
+        sulphur_dioxide: features.sulphur_dioxide,
+        ozone: features.ozone,
+        aerosol_optical_depth: features.aerosol_optical_depth,
+        uv_index: features.uv_index,
+      },
     };
   });
 }

@@ -181,16 +181,16 @@ export function CommandPalette({
       aria-labelledby={titleId}
       onClose={onClose}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="m-auto w-[min(92vw,38rem)] overflow-hidden rounded-2xl border border-slate-700/90 bg-slate-900 p-0 text-slate-100 shadow-2xl"
+      className="m-auto w-[min(92vw,38rem)] overflow-hidden rounded-3xl border border-white/[0.12] bg-[#121518]/98 p-0 text-slate-100 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex flex-col">
         <h1 id={titleId} className="sr-only">
           Bảng lệnh nhảy nhanh Air-ơi
         </h1>
 
-        <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3.5">
+        <div className="flex items-center gap-3 border-b border-white/[0.08] px-4 py-3.5">
           <Search
-            className="h-4 w-4 shrink-0 text-emerald-400"
+            className="h-4 w-4 shrink-0 text-[#7EE0A3]"
             aria-hidden="true"
           />
           <input
@@ -202,7 +202,7 @@ export function CommandPalette({
               setActiveIndex(0);
             }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Tìm nhanh: Hà Nội, Hải Phòng 19/05, WHO 2021, Random Forest, Khiên N95..."
+            placeholder="Tìm nhanh: Hà Nội, Hải Phòng 19/05, WHO, RF, Khiên N95..."
             aria-label="Tìm lệnh nhảy nhanh"
             className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
@@ -219,7 +219,7 @@ export function CommandPalette({
         <ul
           role="listbox"
           aria-label="Danh sách lệnh nhảy nhanh"
-          className="max-h-96 overflow-y-auto p-2"
+          className="max-h-[28rem] overflow-y-auto p-2"
         >
           {filteredCommands.length === 0 ? (
             <li className="px-4 py-8 text-center text-sm text-slate-400">
@@ -291,7 +291,7 @@ export function CommandPalette({
           )}
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950/70 px-4 py-2.5 text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D0F]/80 px-4 py-2.5 text-[11px] text-neutral-400">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-slate-300">

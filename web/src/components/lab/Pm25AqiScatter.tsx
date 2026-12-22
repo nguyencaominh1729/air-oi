@@ -175,7 +175,7 @@ export function Pm25AqiScatter({ bundle }: Pm25AqiScatterProps) {
   return (
     <section
       id="section-scatter"
-      className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+      className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -199,7 +199,7 @@ export function Pm25AqiScatter({ bundle }: Pm25AqiScatterProps) {
           <div
             role="group"
             aria-label="Lọc thành phố trên biểu đồ phân tán"
-            className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/80 p-1 text-xs"
+            className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-[#0B0D0F]/80 p-1 text-xs"
           >
             <Filter className="ml-1.5 h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             {(
@@ -289,7 +289,7 @@ export function Pm25AqiScatter({ bundle }: Pm25AqiScatterProps) {
 
       {/* Layered Canvas + Interactive SVG Axes/Thresholds */}
       <div className="mt-4 overflow-x-auto">
-        <div className="relative mx-auto min-w-[640px] max-w-[920px] rounded-2xl border border-slate-800/90 bg-slate-950/80 p-2">
+        <div className="relative mx-auto min-w-[640px] max-w-[920px] rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/85 p-2">
           <div className="relative aspect-[860/380] w-full">
             <canvas
               ref={canvasRef}

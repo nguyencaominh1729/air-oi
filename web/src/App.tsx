@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { StageShowcase, type StageSceneId } from './components/StageShowcase';
 import type { StoryChapterId } from './lib/stageStory';
 import { loadAirQualityBundle } from './lib/dataLoader';
+import { useLiveAirQuality } from './hooks/useLiveAirQuality';
 import {
   modeToHash,
   parseModeFromHash,
@@ -29,6 +30,10 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  // Shared real-time Open-Meteo feed synced across Overview, LIVE Card, and Webcam AR
+  const { liveFeed, liveLoading, refreshLive, setOfflinePreview } =
+    useLiveAirQuality(bundle);
 
   const selectMode = useCallback((nextMode: AppMode) => {
     setMode(nextMode);
@@ -178,6 +183,10 @@ export function App() {
             commandSeq={commandSeq}
             onClearCommand={() => setActiveCommand(null)}
             onOpenStageScene={handleOpenStageScene}
+            liveFeed={liveFeed}
+            liveLoading={liveLoading}
+            onRefreshLive={() => void refreshLive()}
+            onOfflinePreview={setOfflinePreview}
           />
         ) : (
           <StageShowcase
@@ -188,18 +197,21 @@ export function App() {
             scene={stageScene}
             onSelectScene={setStageScene}
             storyChapter={storyChapter}
+            liveFeed={liveFeed}
+            liveLoading={liveLoading}
+            onRefreshLive={() => void refreshLive()}
           />
         )}
       </main>
 
       {mode === 'lab' && (
-        <footer className="border-t border-slate-800/70 bg-slate-950/70">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:px-6">
+        <footer className="relative z-10 border-t border-white/[0.08] bg-[#0B0D0F]/85 backdrop-blur-md">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-neutral-400 sm:px-6 lg:px-8">
             <span>
-              Air-ơi · Phân tích &amp; Trình diễn Chất lượng Không khí Việt Nam
-              (Three.js + ML)
+              Air-ơi · Nền tảng 3D Giám sát, Phân tích &amp; Học máy Chất lượng
+              Không khí Việt Nam (Three.js + Random Forest)
             </span>
-            <span className="font-mono">
+            <span className="font-mono text-[11px] text-neutral-500">
               Phím tắt: 1 (#lab) · 2 (#stage) · G (Khiên N95) · Ctrl+K (Bảng
               lệnh)
             </span>

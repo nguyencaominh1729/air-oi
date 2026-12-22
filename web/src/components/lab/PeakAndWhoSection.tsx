@@ -64,7 +64,7 @@ export function PeakAndWhoSection({
       {/* Left: Haiphong 19/05/2023 Propagation Week Spotlight */}
       <section
         id="section-haiphong-peak"
-        className="glass-panel scroll-mt-24 flex flex-col justify-between rounded-3xl p-5 sm:p-6"
+        className="glass-panel scroll-mt-24 flex flex-col justify-between rounded-[28px] p-5 sm:p-6"
       >
         <div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,7 +99,7 @@ export function PeakAndWhoSection({
           </p>
 
           {/* Interactive SVG Propagation Line Chart */}
-          <div className="mt-4 rounded-2xl border border-slate-800/90 bg-slate-950/75 p-3">
+          <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/75 p-3">
             <svg
               viewBox={`0 0 ${width} ${height}`}
               className="h-auto w-full select-none"
@@ -328,10 +328,10 @@ export function PeakAndWhoSection({
           tabIndex={0}
           role="region"
           aria-label="Top 5 ngày ô nhiễm nghiêm trọng nhất giai đoạn 2022 đến 2026"
-          className="table-scroll-region mt-5 rounded-2xl border border-slate-800/90 bg-slate-950/65"
+          className="table-scroll-region mt-5 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/68"
         >
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 border-b border-slate-800 bg-slate-950/95 text-[11px] uppercase tracking-wider text-slate-300">
+            <thead className="sticky top-0 border-b border-white/[0.08] bg-[#0B0D0F]/95 text-[11px] uppercase tracking-wider text-slate-300">
               <tr>
                 <th scope="col" className="px-3 py-2.5">Top ngày tồi tệ</th>
                 <th scope="col" className="px-3 py-2.5">Thành phố</th>
@@ -378,7 +378,7 @@ export function PeakAndWhoSection({
       {/* Right: WHO 2021 Exceedance Scorecard */}
       <section
         id="section-who-2021"
-        className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+        className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
       >
         <div className="flex items-center gap-2 font-mono text-xs text-[#34D399]">
           <ShieldAlert className="h-4 w-4" aria-hidden="true" />
@@ -414,7 +414,7 @@ export function PeakAndWhoSection({
             return (
               <div
                 key={item.metric}
-                className="rounded-2xl border border-slate-800/90 bg-slate-950/65 p-3.5"
+                className="rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/68 p-3.5"
               >
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">

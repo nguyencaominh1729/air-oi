@@ -1,20 +1,43 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  Activity,
   AlertCircle,
-  ArrowDownRight,
   ArrowUpRight,
-  Database,
+  Atom,
+  BarChart3,
+  BrainCircuit,
+  Clock,
+  Compass,
+  HeartPulse,
+  Home,
+  LineChart,
+  Loader2,
   MapPin,
   Pause,
   Play,
   RefreshCw,
   Shield,
+  ShieldAlert,
   Sparkles,
   Terminal,
   Users,
+  WifiOff,
   X,
 } from 'lucide-react';
-import type { AirQualityBundle, CityId, RfModel } from '../types/airQuality';
+import type {
+  AirQualityBundle,
+  CityId,
+  RfModel,
+  WhoMetricKey,
+} from '../types/airQuality';
 import type { QuickJumpCommand } from '../lib/navigation';
 import {
   AQI_CATEGORY_META,
@@ -22,6 +45,12 @@ import {
   getAqiStyle,
 } from '../lib/aqiScale';
 import { loadRfModel } from '../lib/dataLoader';
+import { buildHealthRecommendations } from '../lib/healthRecommendations';
+import {
+  extractOfflineFallbackSnapshots,
+  type LiveCitySnapshot,
+  type LiveFeedResult,
+} from '../lib/openMeteoLive';
 import { scrollToTargetAndHighlight } from '../lib/scrollHighlight';
 import type { StoryChapterId } from '../lib/stageStory';
 import { MlLabSection } from './lab/MlLabSection';
@@ -41,7 +70,61 @@ const AtmosphericBackdrop = lazy(() =>
   })),
 );
 
-const numberFormatter = new Intl.NumberFormat('vi-VN');
+const PollutionCube3D = lazy(() =>
+  import('./three/PollutionCube3D').then((m) => ({
+    default: m.PollutionCube3D,
+  })),
+);
+
+type LabTabId = 'overview' | 'series' | 'analytics' | 'ai';
+type AnalyticsSubTabId = 'galaxy' | 'peak-who' | 'numpy';
+type OverviewMetricMode = 'live' | 'historical';
+
+const LAB_TABS: ReadonlyArray<{
+  id: LabTabId;
+  label: string;
+  shortLabel: string;
+  badge: string;
+}> = [
+  {
+    id: 'overview',
+    label: 'Tổng quan & Live',
+    shortLabel: 'Tổng quan',
+    badge: 'Ngay lúc này',
+  },
+  {
+    id: 'series',
+    label: 'Chuỗi & Mùa vụ',
+    shortLabel: 'Chuỗi',
+    badge: '43 Tháng',
+  },
+  {
+    id: 'analytics',
+    label: 'Thống kê & Nghịch lý',
+    shortLabel: 'Thống kê',
+    badge: 'WHO · NumPy',
+  },
+  {
+    id: 'ai',
+    label: 'Phòng Lab AI 3D',
+    shortLabel: 'Lab AI 3D',
+    badge: 'RF 150 cây',
+  },
+];
+
+const WHO_POLLUTANT_META: ReadonlyArray<{
+  key: WhoMetricKey;
+  code: string;
+  name: string;
+  unit: string;
+}> = [
+  { key: 'pm2_5', code: 'PM2.5', name: 'Bụi mịn ≤2.5µm', unit: 'µg/m³' },
+  { key: 'pm10', code: 'PM10', name: 'Bụi hô hấp ≤10µm', unit: 'µg/m³' },
+  { key: 'nitrogen_dioxide', code: 'NO2', name: 'Khí thải giao thông', unit: 'µg/m³' },
+  { key: 'ozone', code: 'O3', name: 'Ozone tầng mặt đất', unit: 'µg/m³' },
+  { key: 'sulphur_dioxide', code: 'SO2', name: 'Lưu huỳnh đioxit', unit: 'µg/m³' },
+  { key: 'carbon_monoxide', code: 'CO', name: 'Cacbon monoxit', unit: 'µg/m³' },
+];
 
 function formatPopulationMillions(pop: number): string {
   return `${(pop / 1_000_000).toFixed(2).replace('.', ',')} triệu`;
@@ -51,6 +134,50 @@ function formatDateVi(isoDate: string): string {
   const [y, m, d] = isoDate.split('-');
   if (!y || !m || !d) return isoDate;
   return `${d}/${m}/${y}`;
+}
+
+function getAmbientRgb(aqi: number): string {
+  if (aqi <= 50) return '126, 224, 163';
+  if (aqi <= 100) return '246, 211, 101';
+  if (aqi <= 150) return '245, 158, 91';
+  if (aqi <= 200) return '240, 106, 91';
+  return '168, 85, 247';
+}
+
+function getAlabasterPillStyle(aqi: number): { bg: string; fg: string } {
+  if (aqi <= 50) return { bg: '#D1FAE5', fg: '#065F46' };
+  if (aqi <= 100) return { bg: '#FEF3C7', fg: '#92400E' };
+  if (aqi <= 150) return { bg: '#FFEDD5', fg: '#9A3412' };
+  if (aqi <= 200) return { bg: '#FEE2E2', fg: '#991B1B' };
+  return { bg: '#F3E8FF', fg: '#6B21A8' };
+}
+
+function getHealthLevelStyle(level: 'safe' | 'caution' | 'warning' | 'danger'): {
+  cardClass: string;
+  iconClass: string;
+} {
+  if (level === 'safe') {
+    return {
+      cardClass: 'border-[#7EE0A3]/25 bg-[#7EE0A3]/[0.06]',
+      iconClass: 'bg-[#7EE0A3]/15 text-[#7EE0A3]',
+    };
+  }
+  if (level === 'caution') {
+    return {
+      cardClass: 'border-amber-400/25 bg-amber-400/[0.06]',
+      iconClass: 'bg-amber-400/15 text-amber-300',
+    };
+  }
+  if (level === 'warning') {
+    return {
+      cardClass: 'border-orange-400/30 bg-orange-500/[0.08]',
+      iconClass: 'bg-orange-500/15 text-orange-300',
+    };
+  }
+  return {
+    cardClass: 'border-rose-400/35 bg-rose-500/[0.09]',
+    iconClass: 'bg-rose-500/15 text-rose-300',
+  };
 }
 
 interface DataLabViewProps {
@@ -65,6 +192,10 @@ interface DataLabViewProps {
     scene: 'storytelling' | 'n95',
     chapter?: StoryChapterId,
   ) => void;
+  liveFeed: LiveFeedResult | null;
+  liveLoading: boolean;
+  onRefreshLive: () => void;
+  onOfflinePreview: () => void;
 }
 
 export function DataLabView({
@@ -76,18 +207,29 @@ export function DataLabView({
   commandSeq,
   onClearCommand,
   onOpenStageScene,
+  liveFeed,
+  liveLoading,
+  onRefreshLive,
+  onOfflinePreview,
 }: DataLabViewProps) {
+  const [activeTab, setActiveTab] = useState<LabTabId>('overview');
+  const [analyticsSubTab, setAnalyticsSubTab] =
+    useState<AnalyticsSubTabId>('galaxy');
+  const [overviewMode, setOverviewMode] =
+    useState<OverviewMetricMode>('live');
   const [focusedCity, setFocusedCity] = useState<CityId>('Hanoi');
   const [seriesMetric, setSeriesMetric] = useState<SeriesMetricKey>('us_aqi');
   const [highlightedSeriesCity, setHighlightedSeriesCity] =
     useState<CityId | null>(null);
-  const [heroPaused, setHeroPaused] = useState(false);
+  const [backdropPaused, setBackdropPaused] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
   // Shared lazy-loaded RF model state (never fetched on initial page load)
   const [rfModel, setRfModel] = useState<RfModel | null>(null);
   const [rfLoading, setRfLoading] = useState(false);
   const [rfError, setRfError] = useState<string | null>(null);
+
+  const tabRefs = useRef<Partial<Record<LabTabId, HTMLButtonElement | null>>>({});
 
   const ensureRfModel = useCallback(async (): Promise<RfModel | null> => {
     if (rfModel) return rfModel;
@@ -107,382 +249,537 @@ export function DataLabView({
 
   const jumpToTarget = useCallback(
     (targetId: string, accentHex: string, announcement: string) => {
-      window.requestAnimationFrame(() => {
-        void scrollToTargetAndHighlight(targetId, accentHex, () => {
-          setLiveAnnouncement(announcement);
-        });
-      });
+      let attempts = 0;
+      const tryLocate = () => {
+        if (document.getElementById(targetId)) {
+          void scrollToTargetAndHighlight(targetId, accentHex, () => {
+            setLiveAnnouncement(announcement);
+          });
+          return;
+        }
+        attempts += 1;
+        if (attempts < 18) {
+          window.requestAnimationFrame(tryLocate);
+        }
+      };
+      window.requestAnimationFrame(tryLocate);
     },
     [],
   );
 
-  // Wire all 5 Mode 1 commands in CommandPalette.tsx (Ctrl+K) with smooth scroll & highlight
+  // Wire all 5 Mode 1 commands in CommandPalette.tsx (Ctrl+K) cleanly across tabs
   useEffect(() => {
     if (!activeCommand || activeCommand.mode !== 'lab' || !bundle) return;
 
     if (activeCommand.id === 'hanoi-baseline') {
+      setActiveTab('overview');
       setFocusedCity('Hanoi');
       setSeriesMetric('us_aqi');
       setHighlightedSeriesCity('Hanoi');
       jumpToTarget(
         'city-card-Hanoi',
         CITY_BRAND_COLORS.Hanoi.stroke,
-        'Đã di chuyển đến thẻ KPI Hà Nội ô nhiễm nền.',
+        'Đã mở tab Tổng quan và di chuyển đến thẻ Hà Nội.',
       );
     } else if (activeCommand.id === 'haiphong-peak') {
+      setActiveTab('analytics');
+      setAnalyticsSubTab('peak-who');
       setFocusedCity('Haiphong');
       setHighlightedSeriesCity(null);
       jumpToTarget(
         'section-haiphong-peak',
         CITY_BRAND_COLORS.Haiphong.stroke,
-        'Đã di chuyển đến biểu đồ tuần lan truyền Hải Phòng 19/05/2023.',
+        'Đã mở tab Thống kê & di chuyển đến tuần đỉnh Hải Phòng 19/05/2023.',
       );
     } else if (activeCommand.id === 'hcmc-no2') {
+      setActiveTab('series');
       setFocusedCity('Ho Chi Minh City');
       setSeriesMetric('no2');
       setHighlightedSeriesCity('Ho Chi Minh City');
       jumpToTarget(
         'section-timeseries',
         CITY_BRAND_COLORS['Ho Chi Minh City'].stroke,
-        'Đã chuyển chuỗi thời gian sang NO2 và nổi bật TP.HCM.',
+        'Đã mở tab Chuỗi & Mùa vụ, chuyển sang NO2 và nổi bật TP.HCM.',
       );
     } else if (activeCommand.id === 'who-2021') {
+      setActiveTab('analytics');
+      setAnalyticsSubTab('peak-who');
       setHighlightedSeriesCity(null);
       jumpToTarget(
         'section-who-2021',
-        '#34D399',
-        'Đã di chuyển đến khối đối chiếu chuẩn WHO 2021.',
+        '#7EE0A3',
+        'Đã mở tab Thống kê & di chuyển đến khối đối chiếu chuẩn WHO 2021.',
       );
     } else if (activeCommand.id === 'rf-model') {
+      setActiveTab('ai');
       setHighlightedSeriesCity(null);
       void ensureRfModel();
       jumpToTarget(
         'section-rf-model',
-        '#34D399',
-        'Đã kích hoạt và di chuyển đến phòng thí nghiệm Random Forest.',
+        '#7EE0A3',
+        'Đã mở Phòng Lab AI 3D và kích hoạt mô hình Random Forest 150 cây.',
       );
     }
   }, [activeCommand, commandSeq, bundle, ensureRfModel, jumpToTarget]);
 
+  const fallbackSnapshots = useMemo(
+    () => (bundle ? extractOfflineFallbackSnapshots(bundle) : []),
+    [bundle],
+  );
+
+  const liveSnapshotMap = useMemo(() => {
+    const map = new Map<CityId, LiveCitySnapshot>();
+    const list = liveFeed?.snapshots ?? fallbackSnapshots;
+    for (const snap of list) {
+      map.set(snap.city, snap);
+    }
+    return map;
+  }, [liveFeed, fallbackSnapshots]);
+
   const focusedCitySummary =
     bundle?.cities.find((c) => c.id === focusedCity) ?? bundle?.cities[0];
-  const focusedBrand = CITY_BRAND_COLORS[focusedCity];
-  const heroAqi = focusedCitySummary?.aqi_mean ?? 118.06;
-  const heroStyle = getAqiStyle(heroAqi);
+  const focusedLiveSnap = focusedCitySummary
+    ? liveSnapshotMap.get(focusedCitySummary.id)
+    : undefined;
+  const focusedLiveNow = focusedLiveSnap?.currentNow;
+
+  const isLiveApi = liveFeed?.source === 'live-api';
+  const showLiveNow = overviewMode === 'live' && Boolean(focusedLiveSnap);
+
+  const activeAqi = showLiveNow
+    ? (focusedLiveNow?.us_aqi ?? focusedLiveSnap?.features.us_aqi ?? focusedCitySummary?.aqi_mean ?? 118.06)
+    : (focusedCitySummary?.aqi_mean ?? 118.06);
+  const activePm25 = showLiveNow
+    ? (focusedLiveNow?.pm2_5 ?? focusedLiveSnap?.features.pm2_5 ?? focusedCitySummary?.means.pm2_5 ?? 44.8)
+    : (focusedCitySummary?.means.pm2_5 ?? 44.8);
+  const activeNo2 = showLiveNow
+    ? (focusedLiveNow?.nitrogen_dioxide ?? focusedLiveSnap?.features.nitrogen_dioxide ?? focusedCitySummary?.means.nitrogen_dioxide ?? 27.1)
+    : (focusedCitySummary?.means.nitrogen_dioxide ?? 27.1);
+  const activeAod = showLiveNow
+    ? (focusedLiveNow?.aerosol_optical_depth ?? focusedLiveSnap?.features.aerosol_optical_depth ?? focusedCitySummary?.means.aerosol_optical_depth ?? 0.5)
+    : (focusedCitySummary?.means.aerosol_optical_depth ?? 0.5);
+  const activeUv = showLiveNow
+    ? (focusedLiveNow?.uv_index ?? focusedLiveSnap?.features.uv_index ?? focusedCitySummary?.means.uv_index ?? 0.8)
+    : (focusedCitySummary?.means.uv_index ?? 0.8);
+
+  const activeStyle = getAqiStyle(activeAqi);
+
+  // Sync dynamic ambient CSS glow with active city's real-time (or historical) AQI
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--ambient-rgb',
+      getAmbientRgb(activeAqi),
+    );
+  }, [activeAqi]);
+
+  const healthAdvice = useMemo(
+    () => buildHealthRecommendations(activeAqi, activePm25, activeNo2),
+    [activeAqi, activePm25, activeNo2],
+  );
 
   const hnCity = bundle?.cities.find((c) => c.id === 'Hanoi');
   const hpCity = bundle?.cities.find((c) => c.id === 'Haiphong');
   const hcmCity = bundle?.cities.find((c) => c.id === 'Ho Chi Minh City');
 
+  const whoByMetric = useMemo(() => {
+    const map = new Map<WhoMetricKey, { limit: number; pct: number; days: number }>();
+    if (!bundle || !focusedCitySummary) return map;
+    for (const item of bundle.aggregates.who_exceedance) {
+      const cityStat = item.by_city[focusedCitySummary.id];
+      map.set(item.metric, {
+        limit: item.who_limit,
+        pct: cityStat?.pct ?? 0,
+        days: cityStat?.days ?? 0,
+      });
+    }
+    return map;
+  }, [bundle, focusedCitySummary]);
+
+  const selectTabWithScroll = (tabId: LabTabId) => {
+    setActiveTab(tabId);
+    const btn = tabRefs.current[tabId];
+    btn?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = LAB_TABS.findIndex((t) => t.id === activeTab);
+    if (idx === -1) return;
+    let nextIdx = idx;
+    if (event.key === 'ArrowRight') {
+      nextIdx = (idx + 1) % LAB_TABS.length;
+    } else if (event.key === 'ArrowLeft') {
+      nextIdx = (idx - 1 + LAB_TABS.length) % LAB_TABS.length;
+    } else if (event.key === 'Home') {
+      nextIdx = 0;
+    } else if (event.key === 'End') {
+      nextIdx = LAB_TABS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextTab = LAB_TABS[nextIdx];
+    selectTabWithScroll(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
+
+  const pm25WhoRatio = activePm25 / (bundle?.meta.who_2021_limits.pm2_5 ?? 15);
+  const liveTimeTag = focusedLiveSnap
+    ? isLiveApi
+      ? `${focusedLiveNow?.hourLabel ?? 'Hiện tại'} · ${formatDateVi(focusedLiveSnap.referenceDate)}`
+      : `Fallback ${formatDateVi(focusedLiveSnap.referenceDate)}`
+    : 'Đang tải...';
+
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8">
-      {/* Screen-reader live region for Command Palette navigation */}
-      <div className="sr-only" role="status" aria-live="polite">
-        {liveAnnouncement}
-      </div>
-
-      {/* Quick-Jump Confirmation Strip */}
-      {activeCommand && activeCommand.mode === 'lab' && (
-        <div className="flex items-start justify-between gap-4 rounded-2xl border border-sky-400/40 bg-sky-500/10 px-4 py-3 text-sm text-sky-100 backdrop-blur-md">
-          <div className="flex items-start gap-3">
-            <Terminal
-              className="mt-0.5 h-4 w-4 shrink-0 text-[#38BDF8]"
-              aria-hidden="true"
-            />
-            <div>
-              <p className="font-semibold">
-                Đích nhảy nhanh: {activeCommand.label}
-              </p>
-              <p className="mt-0.5 text-xs text-sky-100/80">
-                {activeCommand.subtitle}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClearCommand}
-            aria-label="Đóng thông báo nhảy nhanh"
-            className="cursor-pointer rounded-md p-1 text-sky-200/80 transition-colors hover:bg-sky-400/20 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
-
-      {/* Atmospheric Dark-Editorial Hero Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-700/80 bg-slate-950/95 shadow-2xl">
-        <Suspense fallback={null}>
-          <AtmosphericBackdrop
-            accentHex={focusedBrand.stroke}
-            aqiIntensity={heroAqi}
-            paused={heroPaused}
-          />
-        </Suspense>
-
-        {/* High-contrast scrim tuned for lecture hall projectors */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-r from-slate-950/92 via-slate-950/75 to-slate-950/55"
+    <div className="relative min-h-full">
+      {/* Dynamic Ambient Atmosphere Glow + Continuous Three.js Living Particle Cosmos */}
+      <div className="ambient-atmosphere-glow" aria-hidden="true" />
+      <Suspense fallback={null}>
+        <AtmosphericBackdrop
+          accentHex={activeStyle.hex}
+          aqiIntensity={activeAqi}
+          paused={backdropPaused}
+          fullViewport
         />
+      </Suspense>
 
-        <div className="relative z-10 flex flex-col gap-6 p-6 sm:p-8 lg:p-10">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-slate-700/90 bg-slate-950/85 px-3.5 py-1 font-mono text-[11px] font-medium text-slate-200 backdrop-blur-md">
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: focusedBrand.stroke }}
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {/* Screen-reader live region */}
+        <div className="sr-only" role="status" aria-live="polite">
+          {liveAnnouncement}
+        </div>
+
+        {/* Quick-Jump Confirmation Strip */}
+        {activeCommand && activeCommand.mode === 'lab' && (
+          <div className="flex items-start justify-between gap-4 rounded-2xl border border-[#7EE0A3]/35 bg-[#7EE0A3]/10 px-4 py-3 text-sm text-emerald-50 backdrop-blur-md">
+            <div className="flex items-start gap-3">
+              <Terminal
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#7EE0A3]"
+                aria-hidden="true"
               />
-              <span className="font-bold text-[#38BDF8]">
-                MODE 1 · DATA SCIENCE &amp; ML LAB
-              </span>
-              {bundle && (
-                <span className="text-slate-300">
-                  · {numberFormatter.format(bundle.meta.total_records)} ngày ·{' '}
-                  {bundle.meta.date_start} → {bundle.meta.date_end}
-                </span>
-              )}
+              <div>
+                <p className="font-semibold">
+                  Đích nhảy nhanh: {activeCommand.label}
+                </p>
+                <p className="mt-0.5 text-xs text-emerald-100/80">
+                  {activeCommand.subtitle}
+                </p>
+              </div>
             </div>
-
             <button
               type="button"
-              onClick={() => setHeroPaused((p) => !p)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-950/80 px-3 py-1 text-[11px] font-medium text-slate-200 backdrop-blur-md transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+              onClick={onClearCommand}
+              aria-label="Đóng thông báo nhảy nhanh"
+              className="cursor-pointer rounded-md p-1 text-emerald-200/80 transition-colors hover:bg-[#7EE0A3]/20 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
             >
-              {heroPaused ? (
-                <>
-                  <Play className="h-3 w-3 text-[#34D399]" aria-hidden="true" />
-                  <span>Chạy nền 3D</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
-                  <span>Dừng nền 3D</span>
-                </>
-              )}
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
+        )}
 
-          <div className="grid items-end gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-8">
-              <h1 className="text-3xl font-extrabold tracking-tight text-slate-50 sm:text-4xl lg:text-5xl lg:leading-[1.12]">
-                Nhịp Thở Khí Quyển Việt Nam{' '}
-                <span className="bg-gradient-to-r from-[#38BDF8] via-[#FB923C] to-[#34D399] bg-clip-text text-transparent">
-                  2022–2026
-                </span>
-              </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base">
-                Khám phá{' '}
-                <strong className="font-mono text-white">
-                  {bundle
-                    ? numberFormatter.format(bundle.meta.total_records)
-                    : '3.882'}
-                </strong>{' '}
-                ngày quan trắc thật tại{' '}
-                <strong className="text-[#38BDF8]">Hà Nội</strong>,{' '}
-                <strong className="text-[#FB923C]">Hải Phòng</strong> &amp;{' '}
-                <strong className="text-[#34D399]">TP.HCM</strong> — phân tích
-                Pandas/NumPy, chuẩn WHO 2021 và suy luận Random Forest 150 cây
-                trực tiếp trên trình duyệt.
-              </p>
+        {/* Editorial Observatory Header (full Hero on Overview, compact Studio Bar on Tabs 2-4) */}
+        <header className="flex flex-col gap-4 pt-1">
+          {activeTab === 'overview' && (
+            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+              <div className="max-w-3xl">
+                <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#7EE0A3]">
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      isLiveApi
+                        ? 'animate-pulse bg-[#7EE0A3]'
+                        : 'bg-amber-400'
+                    }`}
+                  />
+                  <span>
+                    {liveLoading
+                      ? 'ĐANG ĐỒNG BỘ OPEN-METEO LIVE...'
+                      : isLiveApi
+                        ? `TRẠNG THÁI KHÔNG KHÍ NGAY LÚC NÀY · ${liveTimeTag}`
+                        : `CHẾ ĐỘ NGOẠI TUYẾN (${liveTimeTag}) · 3.882 NGÀY DỮ LIỆU`}
+                  </span>
+                </div>
+                <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl lg:leading-[1.08]">
+                  Chất lượng không khí{' '}
+                  <span className="bg-gradient-to-r from-[#7EE0A3] via-[#38BDF8] to-[#F59E5B] bg-clip-text text-transparent">
+                    ngay lúc này
+                  </span>
+                </h1>
+                <p className="mt-2 text-sm leading-relaxed text-neutral-400 sm:text-base">
+                  Cập nhật trực tiếp US AQI, bụi mịn PM2.5 và khuyến nghị sức khỏe tại Hà Nội, Hải Phòng &amp; TP.HCM — tích hợp phân tích 2022–2026 và phòng Lab AI 3D.
+                </p>
+              </div>
 
-              {/* Editorial chapter jump bar + 3D stage triggers */}
-              <div className="mt-6 flex flex-wrap items-center gap-2.5">
+              {/* Right Quick Actions: Live Refresh + Stage 3D + N95 + Ambient Toggle */}
+              <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
+                <button
+                  type="button"
+                  onClick={onRefreshLive}
+                  disabled={liveLoading}
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#7EE0A3]/35 bg-[#7EE0A3]/12 px-3.5 py-2 text-xs font-bold text-[#7EE0A3] backdrop-blur-md transition-colors hover:bg-[#7EE0A3]/20 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${liveLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>{liveLoading ? 'Đang cập nhật...' : 'Cập nhật Live'}</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => onOpenStageScene('storytelling', 'overview')}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-[#38BDF8] px-5 py-2.5 text-sm font-bold text-slate-950 shadow-lg shadow-sky-500/25 transition-colors hover:bg-sky-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200"
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F4F2EC] px-3.5 py-2 text-xs font-extrabold text-[#141618] shadow-lg shadow-black/40 transition-transform hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
                 >
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  <span>Mở Sân khấu 3D</span>
-                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                  <Sparkles className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>Sân khấu 3D</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onOpenStageScene('n95')}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-700/90 bg-slate-900/85 px-4 py-2.5 text-sm font-semibold text-slate-100 backdrop-blur-md transition-colors hover:border-[#34D399]/60 hover:text-emerald-200 focus-visible:outline-2 focus-visible:outline-emerald-400"
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-2 text-xs font-semibold text-neutral-200 backdrop-blur-md transition-colors hover:border-[#7EE0A3]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
                 >
-                  <Shield className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
-                  <span>Chơi Khiên N95</span>
+                  <Shield className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
+                  <span>Khiên N95</span>
                 </button>
 
-                {bundle && (
-                  <div className="flex flex-wrap items-center gap-1.5 pl-1 font-mono text-[11px]">
-                    {(
-                      [
-                        { id: 'section-timeseries', label: 'Scrubber' },
-                        { id: 'section-seasonality', label: 'Mùa vụ' },
-                        { id: 'section-numpy-stats', label: 'NumPy' },
-                        { id: 'section-scatter', label: 'Scatter' },
-                        { id: 'section-rf-model', label: 'RF Lab' },
-                        { id: 'section-live-api', label: 'LIVE API' },
-                      ] as const
-                    ).map((nav) => (
-                      <button
-                        key={nav.id}
-                        type="button"
-                        onClick={() =>
-                          jumpToTarget(
-                            nav.id,
-                            '#38BDF8',
-                            `Đã di chuyển đến mục ${nav.label}.`,
-                          )
-                        }
-                        className="cursor-pointer rounded-lg border border-slate-700/80 bg-slate-950/70 px-2.5 py-1.5 text-slate-300 transition-colors hover:border-sky-400/60 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
-                      >
-                        {nav.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setBackdropPaused((p) => !p)}
+                  aria-label={backdropPaused ? 'Chạy nền 3D' : 'Dừng nền 3D'}
+                  title={backdropPaused ? 'Chạy nền 3D' : 'Dừng nền 3D'}
+                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-medium text-neutral-300 backdrop-blur-md transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                >
+                  {backdropPaused ? (
+                    <>
+                      <Play className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
+                      <span className="hidden xl:inline">Chạy nền</span>
+                    </>
+                  ) : (
+                    <>
+                      <Pause className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
+                      <span className="hidden xl:inline">Dừng nền</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
+          )}
 
-            {/* Right mini telemetry focus card */}
-            {focusedCitySummary && (
-              <div
-                className="glass-panel rounded-2xl p-4 lg:col-span-4"
-                style={{
-                  borderTopWidth: '3px',
-                  borderTopColor: focusedBrand.stroke,
-                }}
-              >
-                <div className="flex items-center justify-between text-[11px] text-slate-300">
-                  <span className="font-mono uppercase tracking-wider">
-                    Tâm điểm khí quyển
-                  </span>
-                  <span
-                    className={`rounded-full border px-2 py-0.5 font-semibold ${heroStyle.badgeClass}`}
+          {/* Single-Row Accessible 4-Tab Studio Bar */}
+          <div className="flex items-center justify-between gap-2 rounded-[22px] border border-white/[0.09] bg-[#121518]/88 p-1.5 backdrop-blur-xl">
+            <div
+              role="tablist"
+              aria-label="Phân khu Data Lab 3D"
+              onKeyDown={handleTabKeyDown}
+              className="studio-tablist-scroller flex w-full items-center gap-1 lg:w-auto"
+            >
+              {LAB_TABS.map((tab) => {
+                const selected = activeTab === tab.id;
+                const Icon =
+                  tab.id === 'overview'
+                    ? Compass
+                    : tab.id === 'series'
+                      ? LineChart
+                      : tab.id === 'analytics'
+                        ? BarChart3
+                        : BrainCircuit;
+                return (
+                  <button
+                    key={tab.id}
+                    ref={(el) => {
+                      tabRefs.current[tab.id] = el;
+                    }}
+                    id={`lab-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => selectTabWithScroll(tab.id)}
+                    className={`studio-tab-btn inline-flex cursor-pointer items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-[13px] ${
+                      selected
+                        ? 'bg-[#7EE0A3] text-[#0B0D0F] shadow-sm shadow-[#7EE0A3]/25'
+                        : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
+                    }`}
                   >
-                    {heroStyle.labelVi}
-                  </span>
-                </div>
-                <div className="mt-2 flex items-baseline justify-between gap-2">
-                  <span
-                    className="text-lg font-bold"
-                    style={{ color: focusedBrand.stroke }}
-                  >
-                    {focusedCitySummary.name_vi}
-                  </span>
-                  <span
-                    className="font-mono text-3xl font-extrabold tabular-nums"
-                    style={{ color: heroStyle.hex }}
-                  >
-                    {focusedCitySummary.aqi_mean.toFixed(2)}
-                  </span>
-                </div>
-                <div className="mt-2 grid grid-cols-3 gap-2 border-t border-slate-800/90 pt-2.5 font-mono text-xs text-slate-200 tabular-nums">
-                  <div>
-                    <span className="block text-[10px] text-slate-400">
-                      Trung vị
+                    <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" aria-hidden="true" />
+                    <span className="hidden md:inline">{tab.label}</span>
+                    <span className="md:hidden">{tab.shortLabel}</span>
+                    <span
+                      className={`hidden rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold 2xl:inline ${
+                        selected
+                          ? 'bg-[#0B0D0F]/15 text-[#0B0D0F]'
+                          : 'bg-white/[0.06] text-neutral-400'
+                      }`}
+                    >
+                      {tab.badge}
                     </span>
-                    {focusedCitySummary.aqi_median.toFixed(1)}
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-slate-400">
-                      PM2.5 TB
-                    </span>
-                    {focusedCitySummary.means.pm2_5.toFixed(1)}
-                  </div>
-                  <div>
-                    <span className="block text-[10px] text-slate-400">
-                      NO2 TB
-                    </span>
-                    {focusedCitySummary.means.nitrogen_dioxide.toFixed(1)}
-                  </div>
-                </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeTab !== 'overview' ? (
+              <div className="hidden shrink-0 items-center gap-1.5 pr-1.5 lg:flex">
+                <button
+                  type="button"
+                  onClick={() => setBackdropPaused((p) => !p)}
+                  aria-label={backdropPaused ? 'Chạy nền 3D' : 'Dừng nền 3D'}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-1.5 text-[11px] font-medium text-neutral-300 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                >
+                  {backdropPaused ? (
+                    <Play className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
+                  ) : (
+                    <Pause className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
+                  )}
+                  <span>{backdropPaused ? 'Chạy nền' : 'Dừng nền'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenStageScene('storytelling', 'overview')}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F4F2EC] px-3 py-1.5 text-[11px] font-extrabold text-[#141618] transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                >
+                  <Sparkles className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                  <span>Sân khấu 3D</span>
+                </button>
+              </div>
+            ) : (
+              <div className="hidden shrink-0 items-center gap-1 rounded-full border border-white/[0.08] bg-[#0B0D0F]/70 p-0.5 xl:flex">
+                <button
+                  type="button"
+                  onClick={() => setOverviewMode('live')}
+                  aria-pressed={overviewMode === 'live'}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    overviewMode === 'live'
+                      ? 'bg-[#7EE0A3]/20 text-[#7EE0A3]'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  Ngay lúc này
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOverviewMode('historical')}
+                  aria-pressed={overviewMode === 'historical'}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    overviewMode === 'historical'
+                      ? 'bg-[#38BDF8]/20 text-[#38BDF8]'
+                      : 'text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  TB 2022–2026
+                </button>
               </div>
             )}
           </div>
-        </div>
-      </section>
+        </header>
 
-      {/* Loading & Error states */}
-      {loading && (
-        <div aria-live="polite" className="grid gap-4 md:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, idx) => (
-            <div
-              key={idx}
-              className="h-64 animate-pulse rounded-3xl border border-slate-800 bg-slate-900/70"
-            />
-          ))}
-        </div>
-      )}
-
-      {error && !loading && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-500/40 bg-red-950/35 p-5"
-        >
-          <div className="flex items-start gap-3">
-            <AlertCircle
-              className="mt-0.5 h-5 w-5 shrink-0 text-red-400"
-              aria-hidden="true"
-            />
-            <div>
-              <h2 className="text-sm font-semibold text-red-200">
-                Không tải được air_quality_bundle.json
-              </h2>
-              <p className="mt-1 font-mono text-xs text-red-300/80">{error}</p>
-            </div>
+        {/* Loading & Error states */}
+        {loading && (
+          <div aria-live="polite" className="grid gap-5 md:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-64 animate-pulse rounded-[28px] border border-white/[0.08] bg-[#121518]/80"
+              />
+            ))}
           </div>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/30"
-          >
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            Thử tải lại
-          </button>
-        </div>
-      )}
+        )}
 
-      {/* Full Interactive Mode 1 Data Science & ML Lab Content */}
-      {bundle && !loading && (
-        <>
-          {/* CHAPTER 01: OVERVIEW & 3 NGHỊCH LÝ */}
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="rounded-lg border border-[#38BDF8]/40 bg-[#38BDF8]/10 px-2.5 py-1 font-mono text-xs font-bold text-[#38BDF8]">
-                  01
-                </span>
-                <div>
-                  <h2 className="text-lg font-extrabold tracking-tight text-slate-50 sm:text-xl">
-                    Tổng quan 3 Đô thị &amp; 3 Nghịch lý Dữ liệu
-                  </h2>
-                  <p className="flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
-                    <Database className="h-3.5 w-3.5 text-[#34D399]" aria-hidden="true" />
-                    <span>
-                      {numberFormatter.format(bundle.meta.total_records)} dòng sạch (loại{' '}
-                      {bundle.meta.dropped_missing_records} dòng thiếu từ{' '}
-                      {numberFormatter.format(bundle.meta.raw_records)} dòng gốc)
-                    </span>
-                  </p>
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#38BDF8]" /> Hà Nội
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#FB923C]" /> Hải Phòng
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-[#34D399]" /> TP.HCM
-                </span>
+        {error && !loading && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-red-500/40 bg-red-950/35 p-5"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle
+                className="mt-0.5 h-5 w-5 shrink-0 text-red-400"
+                aria-hidden="true"
+              />
+              <div>
+                <h2 className="text-sm font-semibold text-red-200">
+                  Không tải được air_quality_bundle.json
+                </h2>
+                <p className="mt-1 font-mono text-xs text-red-300/80">{error}</p>
               </div>
             </div>
-            <div className="editorial-rule" />
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-100 hover:bg-red-500/30"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Thử tải lại
+            </button>
+          </div>
+        )}
 
-            {/* 3 City KPI Cards (Population, AQI Mean, Median, IQR, Days > 150, Max Peak) */}
-            <section id="section-cities" className="scroll-mt-24">
-              <div className="grid gap-4 md:grid-cols-3">
+        {/* ==================== TAB 1: TỔNG QUAN & LIVE ==================== */}
+        {bundle && !loading && activeTab === 'overview' && (
+          <div
+            role="tabpanel"
+            aria-labelledby="lab-tab-overview"
+            className="tab-panel-enter flex flex-col gap-7"
+          >
+            {/* Mobile / Tablet Live vs Historical quick toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-2 xl:hidden">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-400">
+                <Clock className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
+                <span>{liveTimeTag}</span>
+              </span>
+              <div className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-[#121518]/85 p-1">
+                <button
+                  type="button"
+                  onClick={() => setOverviewMode('live')}
+                  aria-pressed={overviewMode === 'live'}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    overviewMode === 'live'
+                      ? 'bg-[#7EE0A3] text-[#0B0D0F]'
+                      : 'text-neutral-300'
+                  }`}
+                >
+                  Ngay lúc này
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOverviewMode('historical')}
+                  aria-pressed={overviewMode === 'historical'}
+                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                    overviewMode === 'historical'
+                      ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                      : 'text-neutral-300'
+                  }`}
+                >
+                  TB 2022–2026
+                </button>
+              </div>
+            </div>
+
+            {/* 3 Warm Alabaster Signature City Hero Cards (LIVE-FIRST!) */}
+            <section id="section-cities" aria-label="Tình trạng không khí tại 3 đô thị">
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:gap-6">
                 {bundle.cities.map((city) => {
                   const brand = CITY_BRAND_COLORS[city.id];
-                  const st = getAqiStyle(city.aqi_mean);
+                  const snap = liveSnapshotMap.get(city.id);
+                  const liveReading = snap?.currentNow;
+                  const useLiveCard = overviewMode === 'live' && Boolean(snap);
+
+                  const cardAqi = useLiveCard
+                    ? (liveReading?.us_aqi ?? snap?.features.us_aqi ?? city.aqi_mean)
+                    : city.aqi_mean;
+                  const cardPm25 = useLiveCard
+                    ? (liveReading?.pm2_5 ?? snap?.features.pm2_5 ?? city.means.pm2_5)
+                    : city.means.pm2_5;
+                  const cardNo2 = useLiveCard
+                    ? (liveReading?.nitrogen_dioxide ?? snap?.features.nitrogen_dioxide ?? city.means.nitrogen_dioxide)
+                    : city.means.nitrogen_dioxide;
+
+                  const st = getAqiStyle(cardAqi);
+                  const pill = getAlabasterPillStyle(cardAqi);
                   const isSelected = focusedCity === city.id;
-                  const categories = bundle.aggregates.aqi_categories[city.id];
+                  const gaugePct = Math.max(
+                    5,
+                    Math.min(95, (cardAqi / 220) * 100),
+                  );
 
                   return (
                     <button
@@ -491,136 +788,123 @@ export function DataLabView({
                       type="button"
                       onClick={() => setFocusedCity(city.id)}
                       aria-pressed={isSelected}
-                      style={{
-                        borderTopWidth: '3px',
-                        borderTopColor: brand.stroke,
-                      }}
-                      className={`glass-panel scroll-mt-24 cursor-pointer rounded-3xl p-5 text-left transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-sky-400 ${
-                        isSelected
-                          ? 'ring-2 ring-white/35'
-                          : 'hover:border-slate-600/80'
+                      className={`hero-city-card scroll-mt-24 flex cursor-pointer flex-col justify-between gap-5 p-6 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7EE0A3] sm:p-7 ${
+                        isSelected ? 'active-card' : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-neutral-500">
                             <MapPin
-                              className="h-3.5 w-3.5"
+                              className="h-3.5 w-3.5 shrink-0"
                               style={{ color: brand.stroke }}
                               aria-hidden="true"
                             />
                             <span>Miền {city.region}</span>
                             <span>·</span>
-                            <span className="inline-flex items-center gap-1 font-mono text-slate-200">
-                              <Users className="h-3 w-3 text-slate-400" aria-hidden="true" />
-                              {formatPopulationMillions(city.population)}
+                            <span className="font-mono">
+                              {useLiveCard
+                                ? isLiveApi
+                                  ? `LIVE ${liveReading?.hourLabel ?? ''}`
+                                  : 'Fallback'
+                                : formatPopulationMillions(city.population)}
                             </span>
                           </div>
-                          <h3 className="mt-1 text-xl font-extrabold text-slate-50">
+                          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#141618]">
                             {city.name_vi}
-                          </h3>
+                          </h2>
                         </div>
 
-                        <div className="text-right">
-                          <span className="block font-mono text-[10px] uppercase tracking-wider text-slate-400">
-                            US AQI TB
-                          </span>
-                          <span
-                            className="font-mono text-2xl font-extrabold tabular-nums"
-                            style={{ color: brand.stroke }}
-                          >
-                            {city.aqi_mean.toFixed(2)}
-                          </span>
+                        <span
+                          className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold"
+                          style={{ backgroundColor: pill.bg, color: pill.fg }}
+                        >
+                          {st.category === 'Unhealthy for Sensitive Groups'
+                            ? 'Kém'
+                            : st.labelVi}
+                        </span>
+                      </div>
+
+                      {/* Giant Condensed Display AQI Number */}
+                      <div className="flex items-end gap-4">
+                        <span className="font-display text-[76px] font-extrabold leading-[0.84] tracking-tight text-[#141618] tabular-nums sm:text-[86px]">
+                          {cardAqi.toFixed(1)}
+                        </span>
+                        <div className="pb-1 leading-snug">
+                          <p className="text-xs font-medium text-neutral-500">
+                            {useLiveCard
+                              ? isLiveApi
+                                ? 'US AQI ngay lúc này'
+                                : 'US AQI ngày gần nhất'
+                              : 'US AQI trung bình'}
+                            <br />
+                            {useLiveCard
+                              ? formatDateVi(snap?.referenceDate ?? bundle.meta.date_end)
+                              : `${city.days} ngày thật`}
+                          </p>
+                          <p className="mt-1 font-mono text-xs font-bold text-[#141618] tabular-nums">
+                            PM2.5: {cardPm25.toFixed(1)} µg/m³
+                          </p>
                         </div>
                       </div>
 
-                      {/* Core 6 KPI Metrics Grid */}
-                      <dl className="mt-4 grid grid-cols-2 gap-2.5 rounded-2xl border border-slate-800/90 bg-slate-950/75 p-3 text-xs">
-                        <div>
-                          <dt className="text-[11px] text-slate-400">Dân số</dt>
-                          <dd className="mt-0.5 font-mono font-bold text-slate-100 tabular-nums">
-                            {numberFormatter.format(city.population)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] text-slate-400">
-                            Trung vị (Median)
-                          </dt>
-                          <dd className="mt-0.5 font-mono font-bold text-slate-100 tabular-nums">
-                            {city.aqi_median.toFixed(2)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] text-slate-400">
-                            IQR (Q1–Q3)
-                          </dt>
-                          <dd className="mt-0.5 font-mono font-bold text-slate-100 tabular-nums">
-                            {city.aqi_iqr.toFixed(2)}{' '}
-                            <span className="text-[10px] font-normal text-slate-400">
-                              ({city.aqi_q1.toFixed(0)}–{city.aqi_q3.toFixed(0)})
-                            </span>
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] text-slate-400">
-                            Ngày &gt; 150
-                          </dt>
-                          <dd className="mt-0.5 font-mono font-bold text-amber-300 tabular-nums">
-                            {city.days_over_150} ngày{' '}
-                            <span className="text-[10px] font-normal text-amber-200/80">
-                              ({city.pct_over_150.toFixed(1)}%)
-                            </span>
-                          </dd>
-                        </div>
-                        <div className="col-span-2 flex items-center justify-between border-t border-slate-800/80 pt-2">
-                          <div>
-                            <dt className="text-[11px] text-slate-400">
-                              Đỉnh cực đại (Max)
-                            </dt>
-                            <dd className="mt-0.5 font-mono font-bold text-slate-50 tabular-nums">
-                              <span style={{ color: getAqiStyle(city.aqi_max).hex }}>
-                                {city.aqi_max.toFixed(2)}
-                              </span>{' '}
-                              <span className="text-[11px] font-normal text-slate-400">
-                                ({formatDateVi(city.aqi_max_date)})
-                              </span>
-                            </dd>
-                          </div>
+                      {/* Smooth Gradient AQI Track */}
+                      <div>
+                        <div className="aqi-gradient-track relative h-2.5 rounded-full">
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${st.badgeClass}`}
-                          >
-                            {st.labelVi}
-                          </span>
+                            className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#0B0D0F] bg-white shadow-md transition-all duration-500"
+                            style={{ left: `${gaugePct}%` }}
+                          />
                         </div>
-                      </dl>
+                        <div className="mt-2 flex justify-between font-mono text-[11px] text-neutral-500">
+                          <span>0</span>
+                          <span>100</span>
+                          <span>200+</span>
+                        </div>
+                      </div>
 
-                      {/* 5-level EPA AQI Category Stacked Distribution Bar */}
-                      <div className="mt-3.5">
-                        <div className="flex items-center justify-between text-[11px] text-slate-300">
-                          <span>Phân bố 5 mức EPA ({city.days} ngày)</span>
-                          <span className="font-mono text-slate-400">
-                            NO2 TB:{' '}
-                            <strong className="text-slate-200">
-                              {city.means.nitrogen_dioxide.toFixed(1)}
-                            </strong>
-                          </span>
-                        </div>
-                        <div className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-900">
-                          {AQI_CATEGORY_META.map((cat) => {
-                            const pct = categories[cat.key]?.pct ?? 0;
-                            if (pct <= 0) return null;
-                            return (
-                              <div
-                                key={cat.key}
-                                title={`${cat.shortVi}: ${pct.toFixed(1)}%`}
-                                style={{
-                                  width: `${pct}%`,
-                                  backgroundColor: cat.color,
-                                }}
-                              />
-                            );
-                          })}
-                        </div>
+                      {/* Compact Footer Strip */}
+                      <div className="flex items-center justify-between border-t border-black/[0.08] pt-3 text-xs font-medium text-neutral-600">
+                        {useLiveCard ? (
+                          <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+                            <span>
+                              TB 4 năm:{' '}
+                              <strong className="text-[#141618]">
+                                {city.aqi_mean.toFixed(0)}
+                              </strong>
+                            </span>
+                            <span>
+                              NO₂{' '}
+                              <strong className="text-[#141618]">
+                                {cardNo2.toFixed(0)}
+                              </strong>
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+                            <span>Med {city.aqi_median.toFixed(0)}</span>
+                            <span>
+                              &gt;150:{' '}
+                              <strong className="text-[#141618]">
+                                {city.days_over_150}n
+                              </strong>
+                            </span>
+                            <span>
+                              Max{' '}
+                              <strong className="text-[#141618]">
+                                {city.aqi_max.toFixed(0)}
+                              </strong>
+                            </span>
+                          </div>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 font-bold ${
+                            isSelected ? 'text-emerald-700' : 'text-neutral-500'
+                          }`}
+                        >
+                          {isSelected ? 'Đang xem' : 'Chi tiết'}
+                          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
                       </div>
                     </button>
                   );
@@ -628,7 +912,236 @@ export function DataLabView({
               </div>
             </section>
 
-            {/* 3 Paradoxes Interactive Editorial Cards */}
+            {/* Selected City Deep-Dive Bento: Health Recommendations Card + 6 Pollutants vs WHO */}
+            {focusedCitySummary && (
+              <section className="flex flex-col gap-5">
+                <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+                  <div>
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#7EE0A3]">
+                      {showLiveNow
+                        ? `Phân tích trực tiếp (${liveTimeTag}) · Chuẩn WHO 2021`
+                        : 'Hồ sơ trung bình 2022–2026 · Chuẩn WHO 2021'}
+                    </span>
+                    <h2 className="mt-0.5 text-2xl font-extrabold text-white sm:text-3xl">
+                      Chi tiết không khí {focusedCitySummary.name_vi}
+                    </h2>
+                  </div>
+                  <div className="inline-flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.06] px-4 py-1.5 font-mono text-xs font-semibold text-neutral-200 sm:self-auto">
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: activeStyle.hex }}
+                    />
+                    <span>
+                      PM2.5 {showLiveNow ? 'hiện tại' : 'trung bình'} gấp{' '}
+                      <strong className="text-white">
+                        {pm25WhoRatio.toFixed(1).replace('.', ',')}×
+                      </strong>{' '}
+                      ngưỡng WHO 24h (15 µg/m³)
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                  {/* LEFT CARD (5 cols): Dedicated Khuyến nghị Sức khỏe (Health Recommendations) */}
+                  <div
+                    id="section-health-advice"
+                    className="glass-panel flex flex-col justify-between gap-4 rounded-[28px] p-5 sm:p-6 lg:col-span-5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-white">
+                          Khuyến nghị sức khỏe
+                        </h3>
+                        <p className="mt-0.5 text-xs text-neutral-400">
+                          Tự động cập nhật theo mức US AQI {activeAqi.toFixed(1)}{' '}
+                          tại {focusedCitySummary.name_vi}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full border px-3 py-1 text-xs font-extrabold ${activeStyle.badgeClass}`}
+                      >
+                        {activeStyle.labelVi}
+                      </span>
+                    </div>
+
+                    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5">
+                      <p className="text-xs font-bold text-white">
+                        {healthAdvice.headline}
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-neutral-400">
+                        {healthAdvice.summary}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {healthAdvice.items.map((item) => {
+                        const lv = getHealthLevelStyle(item.level);
+                        const ItemIcon =
+                          item.id === 'mask'
+                            ? item.level === 'danger' || item.level === 'warning'
+                              ? ShieldAlert
+                              : Shield
+                            : item.id === 'outdoor'
+                              ? Activity
+                              : item.id === 'indoor'
+                                ? Home
+                                : HeartPulse;
+                        return (
+                          <div
+                            key={item.id}
+                            className={`flex flex-col gap-2 rounded-2xl border p-3.5 ${lv.cardClass}`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${lv.iconClass}`}
+                              >
+                                <ItemIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                              <span className="text-xs font-bold text-white">
+                                {item.title}
+                              </span>
+                            </div>
+                            <p className="text-[11px] leading-relaxed text-neutral-300">
+                              {item.action}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* RIGHT CARD (7 cols): 6 Pollutants vs WHO 2021 */}
+                  <div className="glass-panel flex flex-col justify-between gap-4 rounded-[28px] p-5 sm:p-6 lg:col-span-7">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-base font-bold text-white">
+                          Thành phần 6 chất ô nhiễm chính tại{' '}
+                          {focusedCitySummary.name_vi}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-neutral-400">
+                          {showLiveNow
+                            ? 'Chỉ số quan trắc ngay lúc này · Đối chiếu chuẩn an toàn WHO 2021'
+                            : 'Trung bình giai đoạn 2022–2026 · Đối chiếu chuẩn an toàn WHO 2021'}
+                        </p>
+                      </div>
+                      <span className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 font-mono text-xs text-neutral-300 tabular-nums">
+                        AOD {activeAod.toFixed(2)} · UV {activeUv.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      {WHO_POLLUTANT_META.map((pol) => {
+                        const liveVal =
+                          focusedLiveNow?.[pol.key] ??
+                          focusedLiveSnap?.features[pol.key];
+                        const displayVal =
+                          showLiveNow && liveVal !== undefined
+                            ? liveVal
+                            : focusedCitySummary.means[pol.key];
+                        const whoInfo = whoByMetric.get(pol.key);
+                        const limit =
+                          whoInfo?.limit ?? bundle.meta.who_2021_limits[pol.key];
+                        const ratio = displayVal / limit;
+                        const isOver = ratio >= 1;
+                        const barPct = Math.min(
+                          100,
+                          Math.max(8, (ratio / 3.2) * 100),
+                        );
+
+                        return (
+                          <div
+                            key={pol.key}
+                            className="rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5 transition-colors hover:border-white/[0.15]"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono text-xs font-extrabold text-white">
+                                {pol.code}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                                  isOver
+                                    ? 'bg-[#F06A5B]/15 text-[#F06A5B]'
+                                    : 'bg-[#7EE0A3]/15 text-[#7EE0A3]'
+                                }`}
+                              >
+                                {isOver
+                                  ? `${ratio.toFixed(1)}× WHO`
+                                  : 'Đạt chuẩn'}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11px] text-neutral-400">
+                              {pol.name}
+                            </p>
+                            <div className="mt-2.5 flex items-baseline gap-1 font-mono tabular-nums">
+                              <span className="text-xl font-extrabold text-white">
+                                {displayVal >= 100
+                                  ? displayVal.toFixed(0)
+                                  : displayVal.toFixed(1)}
+                              </span>
+                              <span className="text-[10px] text-neutral-500">
+                                {pol.unit}
+                              </span>
+                            </div>
+                            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                              <div
+                                className="h-full rounded-full transition-all duration-500"
+                                style={{
+                                  width: `${barPct}%`,
+                                  backgroundColor: isOver ? '#F59E5B' : '#7EE0A3',
+                                }}
+                              />
+                            </div>
+                            <p className="mt-1.5 font-mono text-[10px] text-neutral-500">
+                              WHO 24h: {limit} {pol.unit}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Historical EPA 5-level strip for the focused city */}
+                    <div className="rounded-2xl border border-white/[0.07] bg-[#0B0D0F]/60 px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-neutral-200">
+                          <Users className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
+                          <span>
+                            Hồ sơ lịch sử 2022–2026 ({focusedCitySummary.days} ngày ·{' '}
+                            {formatPopulationMillions(focusedCitySummary.population)} dân)
+                          </span>
+                        </span>
+                        <span className="font-mono text-neutral-400 tabular-nums">
+                          TB <strong className="text-white">{focusedCitySummary.aqi_mean.toFixed(1)}</strong> ·
+                          Med <strong className="text-white">{focusedCitySummary.aqi_median.toFixed(0)}</strong> ·
+                          &gt;150: <strong className="text-amber-300">{focusedCitySummary.days_over_150}n</strong> ·
+                          Max <strong className="text-rose-300">{focusedCitySummary.aqi_max.toFixed(0)}</strong>
+                        </span>
+                      </div>
+                      <div className="mt-2 flex h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        {AQI_CATEGORY_META.map((cat) => {
+                          const pct =
+                            bundle.aggregates.aqi_categories[
+                              focusedCitySummary.id
+                            ][cat.key]?.pct ?? 0;
+                          if (pct <= 0) return null;
+                          return (
+                            <div
+                              key={cat.key}
+                              title={`${cat.shortVi}: ${pct.toFixed(1)}%`}
+                              style={{
+                                width: `${pct}%`,
+                                backgroundColor: cat.color,
+                              }}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 3 Interactive Data Paradox Insight Cards */}
             <section
               id="section-paradoxes"
               aria-label="Ba nghịch lý nổi bật trong dữ liệu không khí"
@@ -638,92 +1151,123 @@ export function DataLabView({
                 type="button"
                 onClick={() => {
                   setFocusedCity('Hanoi');
+                  setOverviewMode('historical');
                   jumpToTarget(
                     'city-card-Hanoi',
                     '#38BDF8',
-                    'Xem chi tiết Nghịch lý 1: Hà Nội ô nhiễm nền.',
+                    'Xem Nghịch lý 1: Hà Nội ô nhiễm nền cao nhất giai đoạn 2022–2026.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#38BDF8] p-4 text-left transition-colors hover:bg-slate-900/90 focus-visible:outline-2 focus-visible:outline-sky-400"
+                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#38BDF8] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#38BDF8]"
               >
                 <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#38BDF8]">
                   <span>NGHỊCH LÝ 01 · DÂN SỐ ≠ Ô NHIỄM NỀN</span>
-                  <ArrowDownRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
+                  <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </div>
-                <p className="mt-2 text-sm font-bold text-slate-50">
+                <p className="mt-1.5 text-sm font-bold text-white">
                   Hà Nội dẫn đầu nền ô nhiễm dù ít dân hơn TP.HCM 1,74×
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  TP.HCM đông <span className="font-mono text-[#34D399]">14,00 tr</span> dân
-                  nhưng chỉ có <span className="font-mono">{hcmCity?.days_over_150}</span> ngày &gt;150; Hà Nội (
-                  <span className="font-mono text-[#38BDF8]">8,05 tr</span>) đạt AQI TB{' '}
+                <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+                  Hà Nội đạt AQI TB{' '}
                   <strong className="font-mono text-[#38BDF8]">
                     {hnCity?.aqi_mean.toFixed(2)}
                   </strong>{' '}
-                  và <strong className="font-mono">{hnCity?.days_over_150}</strong> ngày &gt;150 ({hnCity?.pct_over_150.toFixed(1)}%).
+                  với <strong className="font-mono text-white">{hnCity?.days_over_150}</strong>{' '}
+                  ngày &gt;150, trong khi TP.HCM (14 tr dân) chỉ có{' '}
+                  <span className="font-mono text-[#7EE0A3]">{hcmCity?.days_over_150}</span> ngày.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
+                  setActiveTab('analytics');
+                  setAnalyticsSubTab('peak-who');
                   setFocusedCity('Haiphong');
                   jumpToTarget(
                     'section-haiphong-peak',
                     '#FB923C',
-                    'Xem chi tiết Nghịch lý 2: Đỉnh cực đoan Hải Phòng 19/05/2023.',
+                    'Đã mở tab Thống kê xem đỉnh cực đoan Hải Phòng 19/05/2023.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#FB923C] p-4 text-left transition-colors hover:bg-slate-900/90 focus-visible:outline-2 focus-visible:outline-orange-300"
+                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#FB923C] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#FB923C]"
               >
                 <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#FB923C]">
-                  <span>NGHỊCH LÝ 02 · ĐỈNH CỰC ĐOAN Ở HẢI PHÒNG</span>
-                  <ArrowDownRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
+                  <span>NGHỊCH LÝ 02 · ĐỈNH CỰC ĐOAN HẢI PHÒNG</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </div>
-                <p className="mt-2 text-sm font-bold text-slate-50">
-                  Kỷ lục 280,54 xuất phát tại Hải Phòng, lan sang Hà Nội sau 1 ngày
+                <p className="mt-1.5 text-sm font-bold text-white">
+                  Kỷ lục 280,54 bùng phát tại Hải Phòng, lan về Hà Nội sau 1 ngày
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  AQI TB Hải Phòng (<span className="font-mono">{hpCity?.aqi_mean.toFixed(1)}</span>) thấp hơn Hà Nội, nhưng ngày{' '}
-                  <strong className="font-mono text-[#FB923C]">19/05/2023</strong> vọt lên{' '}
-                  <strong className="font-mono text-[#FB923C]">{hpCity?.aqi_max.toFixed(2)}</strong> rồi Hà Nội lên{' '}
-                  <span className="font-mono text-[#38BDF8]">172,00</span> hôm sau.
+                <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+                  Ngày <strong className="font-mono text-[#FB923C]">19/05/2023</strong> vọt lên{' '}
+                  <strong className="font-mono text-[#FB923C]">
+                    {hpCity?.aqi_max.toFixed(2)}
+                  </strong>
+                  , mở tab Thống kê để xem biểu đồ lan truyền tuần 16–22/05.
                 </p>
               </button>
 
               <button
                 type="button"
                 onClick={() => {
+                  setActiveTab('series');
                   setFocusedCity('Ho Chi Minh City');
                   setSeriesMetric('no2');
                   setHighlightedSeriesCity('Ho Chi Minh City');
                   jumpToTarget(
                     'section-timeseries',
-                    '#34D399',
-                    'Xem chi tiết Nghịch lý 3: TP.HCM dẫn đầu NO2.',
+                    '#7EE0A3',
+                    'Đã mở chuỗi thời gian NO2 cho TP.HCM.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#34D399] p-4 text-left transition-colors hover:bg-slate-900/90 focus-visible:outline-2 focus-visible:outline-emerald-300"
+                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#7EE0A3] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
               >
-                <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#34D399]">
+                <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#7EE0A3]">
                   <span>NGHỊCH LÝ 03 · AQI THẤP NHƯNG NO2 ĐỈNH</span>
-                  <ArrowDownRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:translate-y-0.5" />
+                  <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </div>
-                <p className="mt-2 text-sm font-bold text-slate-50">
-                  TP.HCM sạch AQI nhất nhưng dẫn đầu nồng độ khí NO2
+                <p className="mt-1.5 text-sm font-bold text-white">
+                  TP.HCM sạch AQI nhất nhưng dẫn đầu khí thải NO2 đô thị
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-slate-300">
-                  Dù US AQI TB thấp nhất (<span className="font-mono">{hcmCity?.aqi_mean.toFixed(2)}</span>), TP.HCM đạt NO2 TB{' '}
-                  <strong className="font-mono text-[#34D399]">
+                <p className="mt-1 text-xs leading-relaxed text-neutral-400">
+                  NO2 TB đạt{' '}
+                  <strong className="font-mono text-[#7EE0A3]">
                     {hcmCity?.means.nitrogen_dioxide.toFixed(2)} µg/m³
-                  </strong>
-                  , vượt Hà Nội (<span className="font-mono">{hnCity?.means.nitrogen_dioxide.toFixed(2)}</span>) và gấp đôi Hải Phòng (
-                  <span className="font-mono">{hpCity?.means.nitrogen_dioxide.toFixed(2)}</span>).
+                  </strong>{' '}
+                  (vượt Hà Nội &amp; gấp 2,2× Hải Phòng) — xem ngay trên Chuỗi thời gian.
                 </p>
               </button>
             </section>
 
-            {/* Monthly Time Scrubber (2022-08 -> 2026-02) */}
+            {/* Open-Meteo LIVE API & Tomorrow RF Forecast (synced with shared feed) */}
+            <OpenMeteoLiveCard
+              bundle={bundle}
+              rfModel={rfModel}
+              rfLoading={rfLoading}
+              onEnsureRfModel={ensureRfModel}
+              sharedFeed={liveFeed}
+              sharedFetching={liveLoading}
+              onSharedRefresh={onRefreshLive}
+              onSharedOfflinePreview={onOfflinePreview}
+            />
+
+            {!isLiveApi && liveFeed?.fallbackReason && (
+              <div className="flex items-center gap-2 text-[11px] text-neutral-500">
+                <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
+                <span>Ghi chú đồng bộ Live: {liveFeed.fallbackReason}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== TAB 2: CHUỖI THỜI GIAN & MÙA VỤ (KHÔNG ĐỊA HÌNH 3D) ==================== */}
+        {bundle && !loading && activeTab === 'series' && (
+          <div
+            role="tabpanel"
+            aria-labelledby="lab-tab-series"
+            className="tab-panel-enter flex flex-col gap-6"
+          >
             <TimeSeriesExplorer
               bundle={bundle}
               metric={seriesMetric}
@@ -735,54 +1279,111 @@ export function DataLabView({
               }}
               highlightedCity={highlightedSeriesCity}
             />
-          </div>
-
-          {/* CHAPTER 02: XU HƯỚNG & TƯƠNG QUAN (PANDAS + NUMPY) */}
-          <div className="flex flex-col gap-6">
-            <div className="flex items-center gap-2.5">
-              <span className="rounded-lg border border-[#FB923C]/40 bg-[#FB923C]/10 px-2.5 py-1 font-mono text-xs font-bold text-[#FB923C]">
-                02
-              </span>
-              <div>
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-50 sm:text-xl">
-                  Xu hướng Mùa vụ, Lan truyền &amp; Thống kê NumPy / WHO 2021
-                </h2>
-                <p className="font-mono text-[11px] text-slate-400">
-                  Pandas Pivot · Tuần đỉnh 16–22/05/2023 · Chuẩn WHO · PM2.5/PM10 · Ngoại lai |Z|&gt;3 · Tương quan 11 biến · Scatter
-                </p>
-              </div>
-            </div>
-            <div className="editorial-rule" />
 
             <SeasonalityHeatmap bundle={bundle} />
-
-            <PeakAndWhoSection
-              bundle={bundle}
-              onJumpTo3DPeak={() => onOpenStageScene('storytelling', 'haiphong')}
-            />
-
-            <NumpyAnalyticsSection bundle={bundle} />
-
-            <Pm25AqiScatter bundle={bundle} />
           </div>
+        )}
 
-          {/* CHAPTER 03: RANDOM FOREST LAB */}
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center gap-2.5">
-              <span className="rounded-lg border border-[#34D399]/40 bg-[#34D399]/10 px-2.5 py-1 font-mono text-xs font-bold text-[#34D399]">
-                03
-              </span>
+        {/* ==================== TAB 3: THỐNG KÊ, WHO 2021 & KHÔNG GIAN 3D ==================== */}
+        {bundle && !loading && activeTab === 'analytics' && (
+          <div
+            role="tabpanel"
+            aria-labelledby="lab-tab-analytics"
+            className="tab-panel-enter flex flex-col gap-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-50 sm:text-xl">
-                  Phòng thí nghiệm Học máy (Random Forest 150 cây)
-                </h2>
-                <p className="font-mono text-[11px] text-slate-400">
-                  So sánh 3 mô hình · Backtest 60 ngày · Feature Importance thật · What-If Simulator &amp; Linear Explainer
+                <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#38BDF8]">
+                  Phân tích Khoa học Dữ liệu · Chọn góc nhìn chuyên biệt
+                </span>
+                <p className="mt-0.5 text-xs text-neutral-400">
+                  Tách riêng 3 cụm phân tích giúp quan sát rõ ràng từng biểu đồ mà không rối mắt.
                 </p>
               </div>
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-[#121518]/90 p-1">
+                {(
+                  [
+                    {
+                      id: 'galaxy',
+                      label: 'Không gian 3D & Scatter',
+                      icon: Atom,
+                    },
+                    {
+                      id: 'peak-who',
+                      label: 'Đỉnh 19/05 & WHO 2021',
+                      icon: Activity,
+                    },
+                    {
+                      id: 'numpy',
+                      label: 'NumPy & Tương quan 11×11',
+                      icon: BarChart3,
+                    },
+                  ] as const
+                ).map((sub) => {
+                  const active = analyticsSubTab === sub.id;
+                  const SubIcon = sub.icon;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setAnalyticsSubTab(sub.id)}
+                      aria-pressed={active}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${
+                        active
+                          ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                          : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
+                      }`}
+                    >
+                      <SubIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{sub.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            <div className="editorial-rule" />
 
+            {analyticsSubTab === 'galaxy' && (
+              <div className="tab-panel-enter flex flex-col gap-6">
+                <Suspense
+                  fallback={
+                    <div className="glass-panel flex h-[420px] items-center justify-center gap-2 rounded-[28px] text-sm text-neutral-400">
+                      <Loader2 className="h-5 w-5 animate-spin text-[#38BDF8]" />
+                      <span>Đang khởi tạo đám mây điểm 3D (3.882 ngày)...</span>
+                    </div>
+                  }
+                >
+                  <PollutionCube3D bundle={bundle} />
+                </Suspense>
+                <Pm25AqiScatter bundle={bundle} />
+              </div>
+            )}
+
+            {analyticsSubTab === 'peak-who' && (
+              <div className="tab-panel-enter">
+                <PeakAndWhoSection
+                  bundle={bundle}
+                  onJumpTo3DPeak={() =>
+                    onOpenStageScene('storytelling', 'haiphong')
+                  }
+                />
+              </div>
+            )}
+
+            {analyticsSubTab === 'numpy' && (
+              <div className="tab-panel-enter">
+                <NumpyAnalyticsSection bundle={bundle} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== TAB 4: PHÒNG LAB AI 3D ==================== */}
+        {bundle && !loading && activeTab === 'ai' && (
+          <div
+            role="tabpanel"
+            aria-labelledby="lab-tab-ai"
+            className="tab-panel-enter flex flex-col gap-6"
+          >
             <MlLabSection
               bundle={bundle}
               rfModel={rfModel}
@@ -791,33 +1392,8 @@ export function DataLabView({
               onActivateRf={() => void ensureRfModel()}
             />
           </div>
-
-          {/* CHAPTER 04: OPEN-METEO LIVE EXTENSION CARD */}
-          <div className="flex flex-col gap-5">
-            <div className="flex items-center gap-2.5">
-              <span className="rounded-lg border border-sky-400/45 bg-sky-400/10 px-2.5 py-1 font-mono text-xs font-bold text-sky-300">
-                04
-              </span>
-              <div>
-                <h2 className="text-lg font-extrabold tracking-tight text-slate-50 sm:text-xl">
-                  Mở rộng Thời gian thực (Open-Meteo LIVE API)
-                </h2>
-                <p className="font-mono text-[11px] text-slate-400">
-                  Kết nối dữ liệu khí quyển hiện tại cho 3 đô thị · Dự báo ngày mai bằng Random Forest · Tự động fallback offline 2026-02-18
-                </p>
-              </div>
-            </div>
-            <div className="editorial-rule" />
-
-            <OpenMeteoLiveCard
-              bundle={bundle}
-              rfModel={rfModel}
-              rfLoading={rfLoading}
-              onEnsureRfModel={ensureRfModel}
-            />
-          </div>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }

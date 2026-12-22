@@ -153,7 +153,7 @@ export function TimeSeriesExplorer({
   const width = 940;
   const height = 324;
   const padL = 52;
-  const padR = 22;
+  const padR = 36;
   const padT = 30;
   const padB = 38;
   const plotW = width - padL - padR;
@@ -228,7 +228,7 @@ export function TimeSeriesExplorer({
   return (
     <section
       id="section-timeseries"
-      className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+      className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -258,7 +258,7 @@ export function TimeSeriesExplorer({
         <div
           role="group"
           aria-label="Chọn chỉ tiêu chuỗi thời gian"
-          className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-950/80 p-1"
+          className="flex flex-wrap items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#0B0D0F]/80 p-1"
         >
           {METRIC_OPTIONS.map((opt) => (
             <button
@@ -583,7 +583,7 @@ export function TimeSeriesExplorer({
       </div>
 
       {/* Interactive Monthly Time Scrubber Controls */}
-      <div className="mt-4 rounded-2xl border border-slate-700/80 bg-slate-950/75 p-4">
+      <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/75 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -604,7 +604,7 @@ export function TimeSeriesExplorer({
               )}
             </button>
 
-            <div className="inline-flex items-center rounded-xl border border-slate-700/80 bg-slate-900/90 p-0.5">
+            <div className="inline-flex items-center rounded-xl border border-white/[0.09] bg-[#121518]/90 p-0.5">
               <button
                 type="button"
                 onClick={() => {
@@ -645,7 +645,7 @@ export function TimeSeriesExplorer({
             <div
               role="group"
               aria-label="Tốc độ tua thời gian"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-900/90 p-1"
+              className="inline-flex items-center gap-1 rounded-xl border border-white/[0.09] bg-[#121518]/90 p-1"
             >
               {SPEEDS.map((spd) => (
                 <button
@@ -733,7 +733,7 @@ export function TimeSeriesExplorer({
               className={`rounded-2xl border px-3.5 py-2.5 ${
                 isIncomplete
                   ? 'border-amber-400/35 bg-amber-500/[0.06]'
-                  : 'border-slate-800/90 bg-slate-950/60'
+                  : 'border-white/[0.08] bg-[#0B0D0F]/65'
               }`}
             >
               <div className="flex items-center justify-between gap-1">

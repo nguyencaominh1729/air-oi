@@ -24,6 +24,10 @@ interface OpenMeteoLiveCardProps {
   rfModel: RfModel | null;
   rfLoading: boolean;
   onEnsureRfModel: () => Promise<RfModel | null>;
+  sharedFeed?: LiveFeedResult | null;
+  sharedFetching?: boolean;
+  onSharedRefresh?: () => void;
+  onSharedOfflinePreview?: () => void;
 }
 
 export function OpenMeteoLiveCard({
@@ -31,41 +35,56 @@ export function OpenMeteoLiveCard({
   rfModel,
   rfLoading,
   onEnsureRfModel,
+  sharedFeed,
+  sharedFetching,
+  onSharedRefresh,
+  onSharedOfflinePreview,
 }: OpenMeteoLiveCardProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const autoTriggeredRef = useRef(false);
+  const isShared = sharedFeed !== undefined || onSharedRefresh !== undefined;
 
-  const [feed, setFeed] = useState<LiveFeedResult | null>(null);
-  const [fetching, setFetching] = useState(false);
+  const [localFeed, setLocalFeed] = useState<LiveFeedResult | null>(null);
+  const [localFetching, setLocalFetching] = useState(false);
+
+  const feed = isShared ? (sharedFeed ?? null) : localFeed;
+  const fetching = isShared ? Boolean(sharedFetching) : localFetching;
 
   const runLiveForecast = useCallback(async () => {
-    setFetching(true);
+    if (onSharedRefresh) {
+      onSharedRefresh();
+      return;
+    }
+    setLocalFetching(true);
     try {
-      // Do NOT auto-load 1.96 MB rf_model.json here; keep RF strictly lazy-loaded via ML Lab.
-      // OpenMeteoLiveCard automatically upgrades from Linear to RF as soon as rfModel is loaded.
       const liveResult = await fetchOpenMeteoLiveFeed(bundle, {
         timeoutMs: 8000,
       });
-      setFeed(liveResult);
+      setLocalFeed(liveResult);
     } finally {
-      setFetching(false);
+      setLocalFetching(false);
     }
-  }, [bundle]);
+  }, [bundle, onSharedRefresh]);
 
   const runOfflineFallbackPreview = useCallback(() => {
-    setFeed({
+    if (onSharedOfflinePreview) {
+      onSharedOfflinePreview();
+      return;
+    }
+    setLocalFeed({
       source: 'offline-fallback',
       fetchedAtIso: new Date().toISOString(),
       fallbackReason:
         'Đang xem chế độ Offline Fallback dùng ngày cuối 2026-02-18 trong bundle.',
       snapshots: extractOfflineFallbackSnapshots(bundle),
     });
-  }, [bundle]);
+  }, [bundle, onSharedOfflinePreview]);
 
-  // React immediately when DevTools / OS toggles Offline <-> Online
+  // React immediately when DevTools / OS toggles Offline <-> Online (standalone mode only)
   useEffect(() => {
+    if (isShared) return;
     const handleOffline = () => {
-      setFeed({
+      setLocalFeed({
         source: 'offline-fallback',
         fetchedAtIso: new Date().toISOString(),
         fallbackReason:
@@ -86,11 +105,11 @@ export function OpenMeteoLiveCard({
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
     };
-  }, [bundle, runLiveForecast]);
+  }, [bundle, isShared, runLiveForecast]);
 
-  // Lazy-activate LIVE API + RF only when user scrolls down near this card
-  // (keeps initial page load free of external API calls and 1.96 MB rf_model.json)
+  // Lazy-activate LIVE API when standalone (when shared, App's useLiveAirQuality handles it)
   useEffect(() => {
+    if (isShared) return;
     const el = sectionRef.current;
     if (!el || autoTriggeredRef.current) return;
     if (typeof IntersectionObserver === 'undefined') return;
@@ -108,7 +127,7 @@ export function OpenMeteoLiveCard({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [runLiveForecast]);
+  }, [isShared, runLiveForecast]);
 
   const activeSnapshots =
     feed?.snapshots ?? extractOfflineFallbackSnapshots(bundle);
@@ -119,7 +138,7 @@ export function OpenMeteoLiveCard({
     <section
       ref={sectionRef}
       id="section-live-api"
-      className="glass-panel scroll-mt-24 rounded-3xl border-dashed border-sky-400/35 p-5 sm:p-6"
+      className="glass-panel scroll-mt-24 rounded-[28px] border-dashed border-[#7EE0A3]/30 p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -177,7 +196,7 @@ export function OpenMeteoLiveCard({
             type="button"
             onClick={() => void runLiveForecast()}
             disabled={fetching || rfLoading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-sky-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-md shadow-sky-500/20 transition-colors hover:bg-sky-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#7EE0A3] px-4 py-2 text-xs font-extrabold text-[#0B0D0F] shadow-md shadow-[#7EE0A3]/20 transition-colors hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`}
@@ -270,7 +289,7 @@ export function OpenMeteoLiveCard({
           return (
             <div
               key={snap.city}
-              className="rounded-2xl border border-slate-800/90 bg-slate-950/75 p-4"
+              className="rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/72 p-4"
               style={{
                 borderTopWidth: '3px',
                 borderTopColor: brand.stroke,
@@ -299,7 +318,7 @@ export function OpenMeteoLiveCard({
                 </span>
               </div>
 
-              <div className="mt-3.5 flex items-baseline justify-between gap-2 rounded-xl border border-slate-800/80 bg-slate-900/65 px-3.5 py-3">
+              <div className="mt-3.5 flex items-baseline justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">
                 <div>
                   <div className="flex items-center gap-1 text-[11px] text-slate-400">
                     <Cpu className="h-3 w-3 text-[#34D399]" aria-hidden="true" />
@@ -332,21 +351,21 @@ export function OpenMeteoLiveCard({
               </div>
 
               <dl className="mt-3 grid grid-cols-3 gap-2 font-mono text-[11px] tabular-nums">
-                <div className="rounded-lg bg-slate-900/50 px-2 py-1.5">
-                  <dt className="text-slate-400">PM2.5</dt>
-                  <dd className="font-bold text-slate-100">
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5">
+                  <dt className="text-neutral-400">PM2.5</dt>
+                  <dd className="font-bold text-white">
                     {snap.features.pm2_5.toFixed(1)}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-slate-900/50 px-2 py-1.5">
-                  <dt className="text-slate-400">PM10</dt>
-                  <dd className="font-bold text-slate-100">
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5">
+                  <dt className="text-neutral-400">PM10</dt>
+                  <dd className="font-bold text-white">
                     {snap.features.pm10.toFixed(1)}
                   </dd>
                 </div>
-                <div className="rounded-lg bg-slate-900/50 px-2 py-1.5">
-                  <dt className="text-slate-400">NO2</dt>
-                  <dd className="font-bold text-slate-100">
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5">
+                  <dt className="text-neutral-400">NO2</dt>
+                  <dd className="font-bold text-white">
                     {snap.features.nitrogen_dioxide.toFixed(1)}
                   </dd>
                 </div>

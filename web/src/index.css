@@ -2,25 +2,47 @@
 
 @theme {
   --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Barlow Condensed", "Be Vietnam Pro", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-canvas: #050914;
-  --color-surface: #0d1527;
-  --color-surface-elevated: #142038;
-  --color-muted: #1b2844;
-  --color-border-subtle: #233352;
-  --color-border-strong: #395078;
+  --color-canvas: #0b0d0f;
+  --color-obsidian-950: #0b0d0f;
+  --color-obsidian-900: #121518;
+  --color-obsidian-850: #171b1f;
+  --color-obsidian-800: #1e2328;
+  --color-obsidian-700: #2a3138;
+  --color-cream: #f4f2ec;
+  --color-mint: #7ee0a3;
+
+  --color-surface: #121518;
+  --color-surface-elevated: #171b1f;
+  --color-muted: #1e2328;
+  --color-border-subtle: #242a30;
+  --color-border-strong: #374049;
   --color-ink: #f8fafc;
-  --color-ink-muted: #94a3b8;
-  --color-accent: #22c55e;
-  --color-accent-ink: #052e16;
+  --color-ink-muted: #9ca3af;
+  --color-accent: #7ee0a3;
+  --color-accent-ink: #071910;
   --color-cyan-glow: #38bdf8;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
+  --color-danger: #f06a5b;
+  --color-warning: #f59e5b;
+}
+
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 
 :root {
   color-scheme: dark;
+  --ambient-rgb: 56, 189, 248;
   background-color: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
@@ -38,34 +60,91 @@
 body {
   margin: 0;
   min-height: 100dvh;
-  background-color: var(--color-canvas);
-  background-image:
-    radial-gradient(ellipse 85% 55% at 50% -18%, rgb(16 185 129 / 0.14), transparent 62%),
-    radial-gradient(ellipse 65% 45% at 88% 12%, rgb(56 189 248 / 0.11), transparent 58%),
-    radial-gradient(ellipse 50% 40% at 10% 40%, rgb(168 85 247 / 0.06), transparent 60%);
+  background-color: #0b0d0f;
   color: var(--color-ink);
   overflow-x: hidden;
 }
 
-/* Subtle glass telemetry surface — tuned for lecture-hall projector legibility */
+/* Living atmospheric ambient light shifting smoothly with focused city AQI */
+.ambient-atmosphere-glow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(64% 48% at 50% 4%, rgba(var(--ambient-rgb), 0.16) 0%, rgba(var(--ambient-rgb), 0.045) 45%, transparent 74%),
+    radial-gradient(36% 32% at 88% 22%, rgba(126, 224, 163, 0.08) 0%, transparent 70%),
+    radial-gradient(32% 30% at 10% 78%, rgba(56, 189, 248, 0.05) 0%, transparent 72%);
+  transition: background 0.85s ease;
+}
+
+/* Unified obsidian glass surface across all Data Lab & Stage panels */
 .glass-panel {
   background: linear-gradient(
-    160deg,
-    rgb(13 21 39 / 0.92) 0%,
-    rgb(7 12 24 / 0.9) 100%
+    165deg,
+    rgb(18 21 24 / 0.9) 0%,
+    rgb(12 14 17 / 0.92) 100%
   );
-  backdrop-filter: blur(16px);
-  border: 1px solid rgb(148 163 184 / 0.2);
+  backdrop-filter: blur(18px);
+  border: 1px solid rgb(255 255 255 / 0.085);
   box-shadow:
-    0 22px 52px -26px rgb(0 0 0 / 0.88),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.08);
+    0 24px 56px -28px rgb(0 0 0 / 0.92),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.07);
+}
+
+/* Signature warm alabaster hero city cards — crisp editorial contrast against obsidian cosmos */
+.hero-city-card {
+  background: #f4f2ec;
+  color: #141618;
+  border-radius: 28px;
+  border: 2px solid transparent;
+  box-shadow:
+    0 24px 54px -20px rgb(0 0 0 / 0.72),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.9);
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s ease,
+    border-color 0.28s ease;
+}
+
+.hero-city-card:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 30px 64px -18px rgb(0 0 0 / 0.82),
+    0 0 0 1px rgb(126 224 163 / 0.42);
+}
+
+.hero-city-card.active-card {
+  border-color: #7ee0a3;
+  box-shadow:
+    0 30px 68px -18px rgb(0 0 0 / 0.86),
+    0 0 0 4px rgb(126 224 163 / 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-city-card,
+  .hero-city-card:hover {
+    transform: none;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+}
+
+.aqi-gradient-track {
+  background: linear-gradient(
+    90deg,
+    #7ee0a3 0%,
+    #f6d365 30%,
+    #f59e5b 55%,
+    #f06a5b 78%,
+    #a855f7 100%
+  );
 }
 
 .editorial-rule {
   background: linear-gradient(
     90deg,
-    rgb(56 189 248 / 0.45) 0%,
-    rgb(148 163 184 / 0.22) 38%,
+    rgb(126 224 163 / 0.45) 0%,
+    rgb(255 255 255 / 0.14) 38%,
     transparent 100%
   );
   height: 1px;
@@ -73,12 +152,60 @@ body {
 
 .hud-grid-bg {
   background-image:
-    linear-gradient(to right, rgb(56 189 248 / 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(56 189 248 / 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
   background-size: 36px 36px;
 }
 
-/* Native <dialog> modal scroll-chaining prevention & backdrop (Modern Web Guidance) */
+/* Single-row accessible scrolling tablist (Modern Web Guidance) */
+.studio-tablist-scroller {
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+}
+
+.studio-tablist-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* Tab button selected state styled via aria-selected with non-color shape indicator (WCAG 1.4.1) */
+.studio-tab-btn {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.studio-tab-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 14px 3px;
+  border-block-end: 2px solid currentColor;
+  border-radius: 9999px;
+}
+
+/* Subtle tab panel entrance */
+@keyframes panel-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tab-panel-enter {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab-panel-enter {
+    animation: panel-reveal 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+/* Native <dialog> modal scroll-chaining prevention & backdrop */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -86,23 +213,54 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgb(2 6 23 / 0.82);
-  backdrop-filter: blur(8px);
+  background-color: rgb(6 8 10 / 0.82);
+  backdrop-filter: blur(10px);
 }
 
-/* Custom accessible range sliders for ML Workbench & Timeline Scrubber */
+/* Custom accessible range sliders */
 input[type="range"].air-slider {
-  accent-color: #38bdf8;
+  -webkit-appearance: none;
+  appearance: none;
   height: 6px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.13);
+  accent-color: #7ee0a3;
+}
+
+input[type="range"].air-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  background: #7ee0a3;
+  border: 3px solid #0b0d0f;
+  box-shadow: 0 0 0 2px rgb(126 224 163 / 0.38);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].air-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+input[type="range"].air-slider::-moz-range-thumb {
+  width: 17px;
+  height: 17px;
+  border-radius: 9999px;
+  background: #7ee0a3;
+  border: 3px solid #0b0d0f;
+  box-shadow: 0 0 0 2px rgb(126 224 163 / 0.38);
+  cursor: pointer;
 }
 
 input[type="range"].air-slider:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #7ee0a3;
   outline-offset: 4px;
   border-radius: 9999px;
 }
 
-/* Responsive scroll-region tables with sticky headers (Modern Web Guidance) */
+/* Responsive scroll-region tables with sticky headers */
 .table-scroll-region {
   overflow: auto;
   max-inline-size: 100%;
@@ -110,7 +268,7 @@ input[type="range"].air-slider:focus-visible {
 }
 
 .table-scroll-region:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #7ee0a3;
   outline-offset: 2px;
 }
 
@@ -118,28 +276,28 @@ input[type="range"].air-slider:focus-visible {
 @keyframes jump-target-glow {
   0% {
     box-shadow:
-      0 0 0 2px var(--jump-accent, #38bdf8),
-      0 0 0 10px rgb(56 189 248 / 0.28),
-      0 22px 52px -26px rgb(0 0 0 / 0.88);
+      0 0 0 2px var(--jump-accent, #7ee0a3),
+      0 0 0 10px rgb(126 224 163 / 0.28),
+      0 24px 56px -28px rgb(0 0 0 / 0.92);
   }
   65% {
     box-shadow:
-      0 0 0 2px var(--jump-accent, #38bdf8),
-      0 0 0 4px rgb(56 189 248 / 0.14),
-      0 22px 52px -26px rgb(0 0 0 / 0.88);
+      0 0 0 2px var(--jump-accent, #7ee0a3),
+      0 0 0 4px rgb(126 224 163 / 0.14),
+      0 24px 56px -28px rgb(0 0 0 / 0.92);
   }
   100% {
     box-shadow:
-      0 0 0 1px rgb(148 163 184 / 0.22),
-      0 22px 52px -26px rgb(0 0 0 / 0.88);
+      0 0 0 1px rgb(255 255 255 / 0.12),
+      0 24px 56px -28px rgb(0 0 0 / 0.92);
   }
 }
 
 .jump-highlight-active {
-  border-color: var(--jump-accent, #38bdf8) !important;
+  border-color: var(--jump-accent, #7ee0a3) !important;
   box-shadow:
-    0 0 0 2px var(--jump-accent, #38bdf8),
-    0 22px 52px -26px rgb(0 0 0 / 0.88);
+    0 0 0 2px var(--jump-accent, #7ee0a3),
+    0 24px 56px -28px rgb(0 0 0 / 0.92);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -150,4 +308,23 @@ input[type="range"].air-slider:focus-visible {
   .jump-highlight-active {
     animation: jump-target-glow 2.1s cubic-bezier(0.22, 1, 0.36, 1) 1;
   }
+}
+
+/* Refined obsidian scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0d0f;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #262d34;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #38434e;
 }

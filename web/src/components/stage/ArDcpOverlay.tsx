@@ -16,6 +16,7 @@ import {
   Flame,
   Image as ImageIcon,
   Loader2,
+  Radio,
   RefreshCw,
   ScanFace,
   Shield,
@@ -28,14 +29,19 @@ import { useVisionPipeline } from '../../hooks/useVisionPipeline';
 import {
   analyzeDarkChannelPrior,
   buildArPresets,
+  buildLiveArPreset,
   buildSkySampleAssets,
   N95_PM25_ALERT_THRESHOLD,
   type ArPresetId,
   type DcpAnalysisResult,
   type SkySampleAsset,
 } from '../../lib/dcpAnalyzer';
+import {
+  extractOfflineFallbackSnapshots,
+  type LiveFeedResult,
+} from '../../lib/openMeteoLive';
 import { formatViNumber } from '../../lib/stageStory';
-import type { AirQualityBundle } from '../../types/airQuality';
+import type { AirQualityBundle, CityId } from '../../types/airQuality';
 
 export type ArDcpTab = 'ar' | 'dcp';
 
@@ -44,6 +50,9 @@ export interface ArDcpOverlayProps {
   initialTab?: ArDcpTab;
   onClose: () => void;
   onOpenN95Game?: () => void;
+  liveFeed?: LiveFeedResult | null;
+  liveLoading?: boolean;
+  onRefreshLive?: () => void;
 }
 
 interface ArParticle {
@@ -92,14 +101,35 @@ export function ArDcpOverlay({
   initialTab = 'ar',
   onClose,
   onOpenN95Game,
+  liveFeed,
+  liveLoading = false,
+  onRefreshLive,
 }: ArDcpOverlayProps) {
-  const presets = useMemo(() => buildArPresets(bundle), [bundle]);
+  const datasetPresets = useMemo(() => buildArPresets(bundle), [bundle]);
   const skySamples = useMemo(() => buildSkySampleAssets(), []);
 
   const [activeTab, setActiveTab] = useState<ArDcpTab>(initialTab);
-  const [presetId, setPresetId] = useState<ArPresetId>('hanoi-avg');
+  const [presetId, setPresetId] = useState<ArPresetId>('live-now');
+  const [liveCity, setLiveCity] = useState<CityId>('Hanoi');
   const [cameraWanted, setCameraWanted] = useState(true);
   const [dcpWebcamWanted, setDcpWebcamWanted] = useState(false);
+
+  const liveSnapshot = useMemo(() => {
+    const snapshots =
+      liveFeed?.snapshots ??
+      (bundle ? extractOfflineFallbackSnapshots(bundle) : []);
+    return snapshots.find((s) => s.city === liveCity) ?? snapshots[0] ?? null;
+  }, [liveFeed, bundle, liveCity]);
+
+  const livePreset = useMemo(
+    () => (liveSnapshot ? buildLiveArPreset(liveSnapshot) : null),
+    [liveSnapshot],
+  );
+
+  const presets = useMemo(
+    () => (livePreset ? [livePreset, ...datasetPresets] : datasetPresets),
+    [livePreset, datasetPresets],
+  );
 
   // DCP state
   const [dcpSourceType, setDcpSourceType] = useState<
@@ -713,7 +743,7 @@ export function ArDcpOverlay({
                 }`}
               >
                 <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Webcam AR (4 Preset)</span>
+                <span>Webcam AR (Live + 4 Preset)</span>
               </button>
 
               <button
@@ -890,25 +920,113 @@ export function ArDcpOverlay({
               )}
             </div>
 
-            {/* Right: 4 Real Presets + N95 Biometric Alert Panel */}
+            {/* Right: Live Now Option + 4 Real Presets + N95 Biometric Alert Panel */}
             <aside className="flex flex-col gap-3">
               <div className="glass-panel rounded-2xl p-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-xs font-bold tracking-wider text-slate-300 uppercase">
-                    4 Preset Dữ Liệu Thực 2022–2026
+                    Môi trường AR · Live &amp; Dataset
                   </h3>
                   <Sparkles
-                    className="h-3.5 w-3.5 text-cyan-400"
+                    className="h-3.5 w-3.5 text-[#7EE0A3]"
                     aria-hidden="true"
                   />
                 </div>
                 <p className="mt-1 text-[11px] text-slate-400">
-                  Chọn kịch bản để quan sát mật độ hạt bụi, lớp sương mù và cảnh
-                  báo khẩu trang N95 trên khung ngắm mũi–miệng.
+                  Chọn không khí ngay thời điểm này hoặc 4 mốc dữ liệu thật để
+                  xem mật độ hạt bụi &amp; cảnh báo khẩu trang N95 trực tiếp trên
+                  khuôn mặt.
                 </p>
 
-                <div className="mt-3 grid gap-2">
-                  {presets.map((preset) => {
+                {/* Highlighted LIVE NOW Option ("Không khí ngay thời điểm này") */}
+                {livePreset && (
+                  <div
+                    className={`mt-3 rounded-xl border p-3 transition-all ${
+                      activePreset.id === 'live-now'
+                        ? 'border-[#7EE0A3]/70 bg-[#7EE0A3]/12 shadow-md shadow-[#7EE0A3]/10'
+                        : 'border-white/[0.1] bg-[#0B0D0F]/70 hover:border-[#7EE0A3]/45'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPresetId('live-now')}
+                        aria-pressed={activePreset.id === 'live-now'}
+                        className="flex flex-1 cursor-pointer items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                      >
+                        <Radio
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            liveFeed?.source === 'live-api'
+                              ? 'animate-pulse text-[#7EE0A3]'
+                              : 'text-amber-300'
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span className="text-xs font-extrabold text-white">
+                          Không khí ngay thời điểm này
+                        </span>
+                      </button>
+                      {onRefreshLive && (
+                        <button
+                          type="button"
+                          onClick={onRefreshLive}
+                          disabled={liveLoading}
+                          title="Cập nhật dữ liệu Open-Meteo Live mới nhất"
+                          aria-label="Cập nhật không khí Live ngay lúc này"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7EE0A3] hover:bg-white/[0.12] disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-2.5 w-2.5 ${liveLoading ? 'animate-spin' : ''}`}
+                            aria-hidden="true"
+                          />
+                          <span>{liveFeed?.source === 'live-api' ? 'LIVE' : 'Đồng bộ'}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* City selector inside Live Now AR mode */}
+                    <div className="mt-2 flex items-center gap-1">
+                      {(
+                        [
+                          { id: 'Hanoi', label: 'Hà Nội' },
+                          { id: 'Haiphong', label: 'Hải Phòng' },
+                          { id: 'Ho Chi Minh City', label: 'TP.HCM' },
+                        ] as const
+                      ).map((c) => {
+                        const selectedCity =
+                          activePreset.id === 'live-now' && liveCity === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setLiveCity(c.id);
+                              setPresetId('live-now');
+                            }}
+                            aria-pressed={selectedCity}
+                            className={`flex-1 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+                              selectedCity
+                                ? 'bg-[#7EE0A3] text-[#0B0D0F]'
+                                : 'bg-white/[0.05] text-neutral-300 hover:bg-white/[0.1] hover:text-white'
+                            }`}
+                          >
+                            {c.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-neutral-200">
+                      <span>{livePreset.metricBadge}</span>
+                      <span className="font-bold text-[#7EE0A3]">
+                        AQI {formatViNumber(livePreset.usAqi, 1)}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="mt-2.5 grid gap-2">
+                  {datasetPresets.map((preset) => {
                     const selected = preset.id === activePreset.id;
                     return (
                       <button
@@ -919,7 +1037,7 @@ export function ArDcpOverlay({
                         className={`flex w-full cursor-pointer flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                           selected
                             ? 'border-cyan-400/70 bg-cyan-500/15 shadow-md'
-                            : 'border-slate-800 bg-slate-900/75 hover:border-slate-600 hover:bg-slate-800/70'
+                            : 'border-white/[0.08] bg-[#0B0D0F]/65 hover:border-white/25 hover:bg-white/[0.06]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">

@@ -60,7 +60,7 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
   return (
     <section
       id="section-seasonality"
-      className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+      className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -80,7 +80,7 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-700/80 bg-slate-950/85 px-3.5 py-2.5 font-mono text-xs text-slate-200">
+        <div className="rounded-xl border border-white/[0.09] bg-[#0B0D0F]/85 px-3.5 py-2.5 font-mono text-xs text-slate-200">
           <div className="flex items-center gap-2">
             <span
               className="h-2.5 w-2.5 rounded-full"
@@ -200,7 +200,7 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
         {SEASONS.map((s) => (
           <div
             key={s.key}
-            className="rounded-2xl border border-slate-800/90 bg-slate-950/65 px-4 py-3"
+            className="rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/68 px-4 py-3"
           >
             <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
               <span>Mùa {s.labelVi}</span>

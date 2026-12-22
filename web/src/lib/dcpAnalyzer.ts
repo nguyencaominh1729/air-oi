@@ -1,7 +1,13 @@
 import { buildDataUrl } from './dataLoader';
 import type { AirQualityBundle } from '../types/airQuality';
+import type { LiveCitySnapshot } from './openMeteoLive';
 
-export type ArPresetId = 'hcm-avg' | 'hanoi-avg' | 'haiphong-peak' | 'hcm-no2';
+export type ArPresetId =
+  | 'live-now'
+  | 'hcm-avg'
+  | 'hanoi-avg'
+  | 'haiphong-peak'
+  | 'hcm-no2';
 
 export interface ArPollutantPreset {
   id: ArPresetId;
@@ -183,6 +189,90 @@ export function buildArPresets(
         'Dấu vân tay giao thông đô thị: NO₂ trung bình 31,88 µg/m³ — cao nhất cả 3 thành phố.',
     },
   ];
+}
+
+/**
+ * Builds a dynamic real-time Webcam AR preset from the current Open-Meteo LIVE (or fallback)
+ * observation for the chosen city.
+ */
+export function buildLiveArPreset(
+  snapshot: LiveCitySnapshot,
+): ArPollutantPreset {
+  const reading = snapshot.currentNow ?? {
+    hourLabel: snapshot.referenceDate,
+    us_aqi: snapshot.features.us_aqi,
+    pm2_5: snapshot.features.pm2_5,
+    nitrogen_dioxide: snapshot.features.nitrogen_dioxide,
+    aerosol_optical_depth: snapshot.features.aerosol_optical_depth,
+  };
+
+  const pm25 = reading.pm2_5;
+  const usAqi = reading.us_aqi;
+  const no2 = reading.nitrogen_dioxide;
+  const aod = reading.aerosol_optical_depth;
+  const isLive = snapshot.source === 'live-api';
+
+  let fogRgb: readonly [number, number, number] = [52, 211, 153];
+  let fogOpacity = 0.14;
+  let particleHex = '#34d399';
+  let secondaryHex = '#38bdf8';
+  let particleCount = 68;
+  let turbulence = 0.6;
+
+  if (usAqi > 200) {
+    fogRgb = [168, 85, 247];
+    fogOpacity = 0.54;
+    particleHex = '#c084fc';
+    secondaryHex = '#f43f5e';
+    particleCount = 320;
+    turbulence = 1.8;
+  } else if (usAqi > 150) {
+    fogRgb = [239, 68, 68];
+    fogOpacity = 0.44;
+    particleHex = '#f87171';
+    secondaryHex = '#fb923c';
+    particleCount = 240;
+    turbulence = 1.45;
+  } else if (usAqi > 100) {
+    fogRgb = [245, 158, 91];
+    fogOpacity = 0.34;
+    particleHex = '#fb923c';
+    secondaryHex = '#facc15';
+    particleCount = 165;
+    turbulence = 1.1;
+  } else if (usAqi > 50) {
+    fogRgb = [246, 211, 101];
+    fogOpacity = 0.22;
+    particleHex = '#facc15';
+    secondaryHex = '#7ee0a3';
+    particleCount = 105;
+    turbulence = 0.8;
+  }
+
+  const timeTag = isLive
+    ? `LIVE ${reading.hourLabel} (${snapshot.referenceDate})`
+    : `Offline ${snapshot.referenceDate}`;
+
+  return {
+    id: 'live-now',
+    label: `Ngay lúc này · ${snapshot.cityNameVi}`,
+    shortLabel: `LIVE ${snapshot.cityNameVi}`,
+    cityVi: snapshot.cityNameVi,
+    metricBadge: `PM2.5 ${pm25.toFixed(1).replace('.', ',')} µg/m³ · ${isLive ? reading.hourLabel : 'Fallback'}`,
+    pm25,
+    no2,
+    usAqi,
+    aod,
+    mode: 'pm25',
+    needsN95: pm25 > N95_PM25_ALERT_THRESHOLD,
+    fogRgb,
+    fogOpacity,
+    particleHex,
+    secondaryHex,
+    particleCount,
+    turbulence,
+    summaryVi: `${timeTag} tại ${snapshot.cityNameVi}: US AQI ${usAqi.toFixed(1).replace('.', ',')}, PM2.5 ${pm25.toFixed(1).replace('.', ',')} µg/m³, NO₂ ${no2.toFixed(1).replace('.', ',')} µg/m³.`,
+  };
 }
 
 /**

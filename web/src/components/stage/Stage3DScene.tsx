@@ -30,10 +30,7 @@ import {
   PHU_QUOC_OUTLINE_XZ,
   VIETNAM_OUTLINE_XZ,
 } from '../three/vietnamGeo';
-import {
-  createGlowParticleTexture,
-  prefersReducedMotion,
-} from '../three/textureUtils';
+import { createGlowParticleTexture } from '../three/textureUtils';
 import { AudioSonifier } from './AudioSonifier';
 
 export type { StoryChapterId } from '../../lib/stageStory';
@@ -139,9 +136,8 @@ export function Stage3DScene({
 
   const chapters = useMemo(() => buildStoryChapters(bundle), [bundle]);
   const [chapterId, setChapterId] = useState<StoryChapterId>(initialChapter);
-  const [motionPaused, setMotionPaused] = useState(() =>
-    prefersReducedMotion(),
-  );
+  // Always launch 3D Storytelling alive and continuously moving (with explicit Pause button)
+  const [motionPaused, setMotionPaused] = useState(false);
   const [webglError, setWebglError] = useState(false);
   const [cameraNonce, setCameraNonce] = useState(0);
   const [chapterAnnouncement, setChapterAnnouncement] = useState('');
@@ -815,9 +811,9 @@ export function Stage3DScene({
         ) {
           flyRequestRef.current.active = false;
         }
-      } else if (!isPaused && chapter.id === 'overview') {
+      } else if (!isPaused) {
         controls.autoRotate = true;
-        controls.autoRotateSpeed = 0.42;
+        controls.autoRotateSpeed = chapter.id === 'overview' ? 0.56 : 0.34;
       } else {
         controls.autoRotate = false;
       }
@@ -857,7 +853,10 @@ export function Stage3DScene({
         const focusBoost = snap.focused ? 1.0 : 0.65;
         rig.coreMat.color.copy(rig.currentColor);
         rig.coreMat.emissive.copy(rig.currentColor);
-        rig.coreMat.emissiveIntensity = 1.05 + focusBoost * 0.7;
+        rig.coreMat.emissiveIntensity =
+          1.12 +
+          focusBoost * 0.72 +
+          (!isPaused ? Math.sin(elapsed * 2.4 + (id === 'Haiphong' ? 1.2 : 0)) * 0.2 : 0);
 
         rig.shellMat.color.copy(rig.currentColor);
         rig.shellMat.emissive.copy(rig.currentColor);
@@ -1203,7 +1202,7 @@ export function Stage3DScene({
         {/* Top-Left: Chapter Narrative & Hero Number Card */}
         <article
           aria-label={`Chương ${activeChapter.index + 1}: ${activeChapter.title}`}
-          className="glass-panel pointer-events-auto w-full max-w-[344px] rounded-2xl p-3.5 2xl:max-w-[436px] 2xl:p-5"
+          className="glass-panel pointer-events-auto w-full max-w-[388px] rounded-2xl p-3 sm:p-3.5 2xl:max-w-[444px] 2xl:p-5"
         >
           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
             <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
@@ -1247,12 +1246,12 @@ export function Stage3DScene({
             </div>
           </div>
 
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-300 2xl:mt-2.5 2xl:text-xs">
+          <p className="mt-2 hidden text-[11px] leading-relaxed text-slate-300 sm:block 2xl:mt-2.5 2xl:text-xs">
             {activeChapter.summary}
           </p>
 
           {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
-          <div className="mt-2.5 grid grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 2xl:mt-3 2xl:gap-2 2xl:pt-3">
+          <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
             {activeChapter.stats.map((stat) => (
               <div
                 key={stat.label}
@@ -1271,7 +1270,7 @@ export function Stage3DScene({
           </div>
 
           {/* Population Scale Legend (8.05M - 2.63M - 14.00M) */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400">
+          <div className="mt-2.5 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400 sm:flex">
             <span className="inline-flex items-center gap-1 font-medium text-slate-300">
               <Users className="h-3 w-3 text-sky-400" aria-hidden="true" />
               Vòng dân số:
@@ -1343,13 +1342,15 @@ export function Stage3DScene({
             </button>
           </div>
 
-          <AudioSonifier
-            bundle={bundle}
-            syncedAqi={activeChapter.defaultSonifierAqi}
-            syncedContext={activeChapter.defaultSonifierContext}
-            syncKey={activeChapter.id}
-            suspended={suspended}
-          />
+          <div className="hidden md:block">
+            <AudioSonifier
+              bundle={bundle}
+              syncedAqi={activeChapter.defaultSonifierAqi}
+              syncedContext={activeChapter.defaultSonifierContext}
+              syncKey={activeChapter.id}
+              suspended={suspended}
+            />
+          </div>
         </div>
       </div>
 
@@ -1358,14 +1359,14 @@ export function Stage3DScene({
         <div
           role="toolbar"
           aria-label="Thanh chuyển 5 chương dẫn chuyện 3D"
-          className="glass-panel pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl p-1.5"
+          className="glass-panel pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 rounded-2xl p-1.5"
         >
           <button
             type="button"
             onClick={() => selectChapter(stepChapterId(chapterId, -1))}
             aria-label="Chương trước (Phím mũi tên trái)"
             title="Chương trước (←)"
-            className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+            className="inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -1373,7 +1374,7 @@ export function Stage3DScene({
           <div
             role="group"
             aria-label="Danh sách 5 chương"
-            className="flex flex-wrap items-center justify-center gap-1"
+            className="studio-tablist-scroller flex flex-nowrap items-center gap-1"
           >
             {chapters.map((chap) => {
               const active = chap.id === chapterId;
@@ -1383,7 +1384,7 @@ export function Stage3DScene({
                   type="button"
                   onClick={() => selectChapter(chap.id)}
                   aria-pressed={active}
-                  className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                  className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
                     active
                       ? 'bg-sky-500/25 text-sky-50 ring-1 ring-sky-400/60'
                       : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
@@ -1407,7 +1408,7 @@ export function Stage3DScene({
             onClick={() => selectChapter(stepChapterId(chapterId, 1))}
             aria-label="Chương tiếp theo (Phím mũi tên phải)"
             title="Chương tiếp theo (→)"
-            className="inline-flex min-h-9 min-w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+            className="inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-slate-800 bg-slate-900/80 text-slate-200 transition-colors hover:border-slate-600 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>

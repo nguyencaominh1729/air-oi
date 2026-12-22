@@ -100,7 +100,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
       {/* Top 2-column grid: PM2.5/PM10 Ratio + Z-Score Outliers */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: PM2.5 / PM10 Ratio Table */}
-        <section className="glass-panel flex flex-col justify-between rounded-3xl p-5 sm:p-6 lg:col-span-5">
+        <section className="glass-panel flex flex-col justify-between rounded-[28px] p-5 sm:p-6 lg:col-span-5">
           <div>
             <div className="flex items-center gap-2 font-mono text-xs text-sky-300">
               <BarChart3 className="h-4 w-4" aria-hidden="true" />
@@ -120,10 +120,10 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
               tabIndex={0}
               role="region"
               aria-label="Bảng thống kê tỷ lệ PM2.5 trên PM10 theo thành phố"
-              className="table-scroll-region mt-4 rounded-2xl border border-slate-800/90 bg-slate-950/70"
+              className="table-scroll-region mt-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70"
             >
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 border-b border-slate-800 bg-slate-950/95 text-[11px] uppercase tracking-wider text-slate-300">
+                <thead className="sticky top-0 border-b border-white/[0.08] bg-[#0B0D0F]/95 text-[11px] uppercase tracking-wider text-slate-300">
                   <tr>
                     <th scope="col" className="px-3 py-2.5">Thành phố</th>
                     <th scope="col" className="px-2.5 py-2.5 text-right">TB ± SD</th>
@@ -176,7 +176,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
           </div>
 
           {/* Visual mini distribution bars for PM2.5/PM10 > 0.7 */}
-          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-slate-800/80 bg-slate-950/60 p-3.5">
+          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/65 p-3.5">
             <div className="flex items-center justify-between font-mono text-[11px] text-slate-300">
               <span>Tỷ lệ ngày PM2.5/PM10 &gt; 0,70</span>
               <span className="text-slate-400">Ngưỡng bụi mịn chiếm ưu thế</span>
@@ -213,7 +213,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
         </section>
 
         {/* Right: Z-Score Outliers Table (|Z| > 3) */}
-        <section className="glass-panel rounded-3xl p-5 sm:p-6 lg:col-span-7">
+        <section className="glass-panel rounded-[28px] p-5 sm:p-6 lg:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2 font-mono text-xs text-[#FB923C]">
@@ -228,7 +228,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
             <div
               role="group"
               aria-label="Sắp xếp bảng ngoại lai Z-score"
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-700/80 bg-slate-950/80 p-1 text-[11px]"
+              className="inline-flex items-center gap-1 rounded-full border border-white/[0.09] bg-[#0B0D0F]/80 p-1 text-[11px]"
             >
               {(
                 [
@@ -258,10 +258,10 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
             tabIndex={0}
             role="region"
             aria-label="Bảng thống kê ngoại lai Z-score lớn hơn 3 trên 11 chỉ tiêu"
-            className="table-scroll-region mt-4 max-h-[340px] rounded-2xl border border-slate-800/90 bg-slate-950/70"
+            className="table-scroll-region mt-4 max-h-[340px] rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70"
           >
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950/95 text-[11px] uppercase tracking-wider text-slate-300">
+              <thead className="sticky top-0 z-10 border-b border-white/[0.08] bg-[#0B0D0F]/95 text-[11px] uppercase tracking-wider text-slate-300">
                 <tr>
                   <th scope="col" className="px-3 py-2.5">Chỉ tiêu</th>
                   <th scope="col" className="px-3 py-2.5 text-right">Ngày |Z| &gt; 3</th>
@@ -326,7 +326,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
       {/* Bottom full-width: 11x11 Correlation Heatmap */}
       <section
         id="section-correlation"
-        className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+        className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -347,7 +347,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
           </div>
 
           {/* Selected pair live readout */}
-          <div className="rounded-2xl border border-slate-700/80 bg-slate-950/85 px-4 py-2.5 text-xs">
+          <div className="rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/85 px-4 py-2.5 text-xs">
             <div className="font-mono font-bold text-slate-100">
               {METRIC_META[selectedRowKey]?.short} ↔{' '}
               {METRIC_META[selectedColKey]?.short}:{' '}

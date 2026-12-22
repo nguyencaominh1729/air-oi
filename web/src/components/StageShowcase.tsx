@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { AirQualityBundle } from '../types/airQuality';
 import type { StoryChapterId } from '../lib/stageStory';
+import type { LiveFeedResult } from '../lib/openMeteoLive';
 
 const Stage3DScene = lazy(() =>
   import('./stage/Stage3DScene').then((m) => ({
@@ -38,6 +39,9 @@ interface StageShowcaseProps {
   scene: StageSceneId;
   onSelectScene: (scene: StageSceneId) => void;
   storyChapter: StoryChapterId;
+  liveFeed: LiveFeedResult | null;
+  liveLoading: boolean;
+  onRefreshLive: () => void;
 }
 
 export function StageShowcase({
@@ -48,23 +52,26 @@ export function StageShowcase({
   scene,
   onSelectScene,
   storyChapter,
+  liveFeed,
+  liveLoading,
+  onRefreshLive,
 }: StageShowcaseProps) {
   const isOverlayOpen = scene !== 'storytelling';
 
   return (
     <div className="relative flex min-h-0 flex-1 w-full flex-col">
       {/* Dedicated slim Stage sub-bar (3D Storytelling · Webcam AR & DCP · Khiên N95) */}
-      <div className="z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-slate-900/90 p-1">
+      <div className="z-30 border-b border-white/[0.08] bg-[#0B0D0F]/92 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] p-1">
             <button
               type="button"
               onClick={() => onSelectScene('storytelling')}
               aria-pressed={scene === 'storytelling'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
                 scene === 'storytelling'
-                  ? 'bg-sky-500/25 text-sky-100 ring-1 ring-sky-400/50'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                  : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
               <Box className="h-3.5 w-3.5" aria-hidden="true" />
@@ -75,10 +82,10 @@ export function StageShowcase({
               type="button"
               onClick={() => onSelectScene('ar-dcp')}
               aria-pressed={scene === 'ar-dcp'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                 scene === 'ar-dcp'
-                  ? 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/50'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-cyan-300 text-[#0B0D0F]'
+                  : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
               <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
@@ -89,15 +96,21 @@ export function StageShowcase({
               type="button"
               onClick={() => onSelectScene('n95')}
               aria-pressed={scene === 'n95'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-emerald-400 ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
                 scene === 'n95'
-                  ? 'bg-emerald-500/25 text-emerald-100 ring-1 ring-emerald-400/50'
-                  : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  ? 'bg-[#7EE0A3] text-[#0B0D0F]'
+                  : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
               <Shield className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Chơi Khiên N95</span>
-              <kbd className="hidden rounded border border-slate-700/80 bg-slate-950/80 px-1 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
+              <kbd
+                className={`hidden rounded px-1 py-0.5 font-mono text-[10px] sm:inline ${
+                  scene === 'n95'
+                    ? 'bg-[#0B0D0F]/15 text-[#0B0D0F]'
+                    : 'border border-white/15 bg-[#0B0D0F]/60 text-neutral-400'
+                }`}
+              >
                 G
               </kbd>
             </button>
@@ -172,6 +185,9 @@ export function StageShowcase({
           >
             <ArDcpOverlay
               bundle={bundle}
+              liveFeed={liveFeed}
+              liveLoading={liveLoading}
+              onRefreshLive={onRefreshLive}
               onClose={() => onSelectScene('storytelling')}
               onOpenN95Game={() => onSelectScene('n95')}
             />

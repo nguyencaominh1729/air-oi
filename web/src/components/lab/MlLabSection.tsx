@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Award,
   BarChart2,
+  Box,
   BrainCircuit,
   ChevronDown,
   ChevronUp,
@@ -29,6 +30,14 @@ import {
   defaultNumericFeatures,
   type NumericFeatureMap,
 } from '../../lib/openMeteoLive';
+
+const AtmosphericDiorama3D = lazy(() =>
+  import('../three/AtmosphericDiorama3D').then((m) => ({
+    default: m.AtmosphericDiorama3D,
+  })),
+);
+
+type MlSubView = 'simulator' | 'benchmark';
 
 interface SliderDef {
   key: MlNumericFeatureName;
@@ -100,6 +109,7 @@ export function MlLabSection({
   rfError,
   onActivateRf,
 }: MlLabSectionProps) {
+  const [mlSubView, setMlSubView] = useState<MlSubView>('simulator');
   const [selectedCity, setSelectedCity] = useState<CityId>('Hanoi');
   const [backtestCity, setBacktestCity] = useState<CityId>('Hanoi');
   const [inputs, setInputs] = useState<NumericFeatureMap>(() =>
@@ -225,14 +235,14 @@ export function MlLabSection({
     const clampedVal = Math.min(max, Math.max(min, rawVal));
 
     return (
-      <label key={s.key} className="flex flex-col gap-1">
+      <label key={s.key} className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="font-medium text-slate-200">{s.label}</span>
           <div className="flex items-center gap-2 font-mono">
             <span className="hidden text-[10px] text-slate-500 sm:inline">
               [{min}–{max}]
             </span>
-            <span className="font-bold text-sky-300 tabular-nums">
+            <span className="font-bold text-[#7EE0A3] tabular-nums">
               {s.key === 'aerosol_optical_depth' || s.key === 'uv_index'
                 ? clampedVal.toFixed(2)
                 : s.key === 'month'
@@ -262,7 +272,7 @@ export function MlLabSection({
                 : {}),
             }));
           }}
-          className="air-slider w-full cursor-pointer"
+          className="air-slider my-0.5 w-full cursor-pointer"
         />
       </label>
     );
@@ -271,60 +281,96 @@ export function MlLabSection({
   return (
     <section
       id="section-rf-model"
-      className="glass-panel scroll-mt-24 rounded-3xl p-5 sm:p-6"
+      className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 font-mono text-xs text-[#34D399]">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-widest text-[#7EE0A3]">
             <BrainCircuit className="h-4 w-4" aria-hidden="true" />
             <span>
-              RANDOM FOREST LAB · 150 CÂY QUYẾT ĐỊNH CHẠY THẬT TRÊN TRÌNH DUYỆT
+              RANDOM FOREST 150 CÂY · 3D ATMOSPHERIC DIORAMA &amp; EXPLAINABLE AI
             </span>
           </div>
-          <h2 className="mt-1 text-xl font-bold text-slate-50 sm:text-2xl">
-            So sánh Mô hình, Feature Importance &amp; What-If Simulator
+          <h2 className="mt-1 text-xl font-extrabold text-white sm:text-2xl">
+            Phòng thí nghiệm Học máy &amp; Giả lập Kịch bản What-If 3D
           </h2>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-300">
+          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-neutral-400">
             Chia tập theo thời gian (split{' '}
-            <span className="font-mono font-semibold text-slate-100">
+            <span className="font-mono font-semibold text-neutral-200">
               {bundle.ml.split_date}
             </span>
             : <span className="font-mono">{bundle.ml.train_size}</span> train /{' '}
             <span className="font-mono">{bundle.ml.test_size}</span> test — không
             rò rỉ tương lai). Tệp{' '}
-            <code className="font-mono text-sky-300">rf_model.json</code> (1,96
-            MB) chỉ được lazy-load khi bạn kích hoạt phòng thí nghiệm.
+            <code className="font-mono text-[#38BDF8]">rf_model.json</code> (1,96
+            MB) chỉ được lazy-load khi bạn kích hoạt.
           </p>
         </div>
 
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           {rfModel ? (
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#34D399]/50 bg-[#34D399]/15 px-3.5 py-1.5 font-mono text-xs font-semibold text-emerald-200">
-              <Cpu className="h-4 w-4 text-[#34D399]" aria-hidden="true" />
-              RF {rfModel.n_estimators} cây đã nạp (live inference)
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#7EE0A3]/45 bg-[#7EE0A3]/15 px-3.5 py-1.5 font-mono text-xs font-semibold text-[#7EE0A3]">
+              <Cpu className="h-4 w-4 text-[#7EE0A3]" aria-hidden="true" />
+              RF {rfModel.n_estimators} cây đã nạp (live)
             </span>
           ) : (
             <button
               type="button"
               onClick={onActivateRf}
               disabled={rfLoading}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#34D399] px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition-colors hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-200"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#7EE0A3] px-4 py-2 text-xs font-extrabold text-[#0B0D0F] shadow-lg shadow-[#7EE0A3]/20 transition-colors hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
             >
               {rfLoading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Đang lazy-load rf_model.json (1,96 MB)...
+                  Đang nạp rf_model.json...
                 </>
               ) : (
                 <>
                   <Cpu className="h-4 w-4" aria-hidden="true" />
-                  Tải &amp; Kích hoạt Random Forest (150 cây)
+                  Kích hoạt Random Forest (150 cây)
                 </>
               )}
             </button>
           )}
         </div>
+      </div>
+
+      {/* Sub-view Switcher: Keep ML Lab ultra-clean by focusing on 3D What-If OR Benchmark/Backtest */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-white/[0.08] py-3">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-[#0B0D0F]/70 p-1">
+          <button
+            type="button"
+            onClick={() => setMlSubView('simulator')}
+            aria-pressed={mlSubView === 'simulator'}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+              mlSubView === 'simulator'
+                ? 'bg-[#7EE0A3] text-[#0B0D0F]'
+                : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
+            }`}
+          >
+            <Box className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Giả lập What-If 3D &amp; Explainer</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMlSubView('benchmark')}
+            aria-pressed={mlSubView === 'benchmark'}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${
+              mlSubView === 'benchmark'
+                ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
+            }`}
+          >
+            <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Benchmark &amp; Backtest 60 ngày</span>
+          </button>
+        </div>
+
+        <span className="font-mono text-[11px] text-neutral-400">
+          Best Model: Random Forest (R² = 0,84 · MAE = 10,83)
+        </span>
       </div>
 
       {rfError && (
@@ -337,10 +383,13 @@ export function MlLabSection({
         </div>
       )}
 
+      {/* SUB-VIEW B: Benchmark Table, Feature Importance & 60-Day Backtest */}
+      {mlSubView === 'benchmark' && (
+      <div className="tab-panel-enter">
       {/* Row 1: 3-Model Comparison Table + Real Feature Importance */}
       <div className="mt-5 grid gap-5 lg:grid-cols-12">
         {/* 3-Model Benchmark Table */}
-        <div className="flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-slate-950/70 p-4 lg:col-span-6">
+        <div className="flex flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4 lg:col-span-6">
           <div>
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
@@ -500,7 +549,7 @@ export function MlLabSection({
       </div>
 
       {/* Row 2: 60-Day Actual vs Predicted Chart (City-Selectable) */}
-      <div className="mt-5 rounded-2xl border border-slate-800/90 bg-slate-950/70 p-4">
+      <div className="mt-5 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-slate-100">
@@ -724,17 +773,20 @@ export function MlLabSection({
           </div>
         )}
       </div>
+      </div>
+      )}
 
-      {/* Row 3: Interactive What-If Simulator + 3 Presets + Linear Diverging Explainer */}
-      <div className="mt-6 border-t border-slate-800/90 pt-5">
+      {/* SUB-VIEW A: Interactive 3D Diorama + What-If Simulator + Linear Diverging Explainer */}
+      {mlSubView === 'simulator' && (
+      <div className="tab-panel-enter mt-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2 font-mono text-xs text-sky-300">
+            <div className="flex items-center gap-2 font-mono text-xs text-[#7EE0A3]">
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              <span>WHAT-IF SIMULATOR · SUY LUẬN THỜI GIAN THỰC</span>
+              <span>WHAT-IF SIMULATOR 3D · SUY LUẬN THỜI GIAN THỰC</span>
             </div>
-            <h3 className="mt-1 text-lg font-bold text-slate-50">
-              Mô phỏng Kịch bản &amp; Giải thích Đóng góp Đặc trưng
+            <h3 className="mt-1 text-lg font-bold text-white">
+              Kéo thanh trượt hoặc chọn kịch bản mẫu để biến đổi khí quyển 3D tức thì
             </h3>
           </div>
 
@@ -820,9 +872,9 @@ export function MlLabSection({
           })}
         </div>
 
-        {/* Sliders + Prediction Output & Diverging Linear Contributions */}
-        <div className="mt-4 grid gap-5 lg:grid-cols-12">
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-950/70 p-4 lg:col-span-6">
+        {/* Sliders + LIVE 3D Diorama + Forecast Card + Diverging Linear Contributions */}
+        <div className="mt-4 grid items-start gap-5 lg:grid-cols-12">
+          <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4 lg:col-span-5">
             <div className="mb-3 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-slate-200">
                 <Sliders className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
@@ -856,16 +908,55 @@ export function MlLabSection({
             </button>
 
             {showExtraSliders && (
-              <div className="mt-3 flex flex-col gap-3 border-t border-slate-800/80 pt-3">
+              <div className="mt-1 flex flex-col gap-3.5 border-t border-white/[0.08] pt-3">
                 {EXTRA_SLIDERS.map(renderSliderRow)}
               </div>
             )}
+
+            {/* Compact 3D Physics Guide matching Diorama state */}
+            <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3 text-[11px] leading-relaxed text-neutral-400">
+              <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#7EE0A3]">
+                Cơ chế đồng bộ 3D Diorama
+              </p>
+              <ul className="mt-1.5 space-y-1">
+                <li>
+                  • <strong className="text-neutral-200">PM2.5 &amp; Tháng mùa lạnh</strong>: hạ thấp mặt phẳng nghịch nhiệt đỏ/tím, giữ hạt bụi sát mái nhà.
+                </li>
+                <li>
+                  • <strong className="text-neutral-200">NO2</strong>: làm rực lớp sương giao thông sát mặt đất; <strong className="text-neutral-200">AOD / UV</strong> đổi độ tán xạ ánh sáng.
+                </li>
+              </ul>
+            </div>
           </div>
 
-          {/* Right: Forecast Card + Diverging Linear Contributions */}
-          <div className="flex flex-col gap-4 lg:col-span-6">
+          {/* Right: LIVE Three.js Atmospheric Diorama + Forecast Card + Diverging Linear Contributions */}
+          <div className="flex flex-col gap-4 lg:col-span-7">
+            <Suspense
+              fallback={
+                <div className="flex h-[300px] items-center justify-center gap-2 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/85 text-xs text-neutral-400">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#7EE0A3]" />
+                  <span>Đang khởi tạo mô hình thành phố 3D...</span>
+                </div>
+              }
+            >
+              <AtmosphericDiorama3D
+                city={selectedCity}
+                predictedAqi={primaryPred}
+                pm25={inputs.pm2_5}
+                no2={inputs.nitrogen_dioxide}
+                aod={inputs.aerosol_optical_depth}
+                uvIndex={inputs.uv_index}
+                month={Math.round(inputs.month)}
+                modelLabel={
+                  rfPrediction !== null
+                    ? 'Suy luận thật từ Random Forest (150 cây)'
+                    : 'Suy luận Linear · Bấm Kích hoạt RF để dùng 150 cây'
+                }
+              />
+            </Suspense>
+
             <div
-              className="rounded-2xl border border-slate-800/90 bg-slate-950/80 p-5"
+              className="rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/78 p-5"
               style={{ boxShadow: `0 0 40px -16px ${predStyle.glowRgba}` }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -937,7 +1028,7 @@ export function MlLabSection({
             </div>
 
             {/* Diverging Linear Contributions Bar Chart */}
-            <div className="flex-1 rounded-2xl border border-slate-800/90 bg-slate-950/70 p-4">
+            <div className="flex-1 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-slate-100">
                   Biểu đồ Đóng góp Tuyến tính (explainLinearContributions)
@@ -1002,6 +1093,7 @@ export function MlLabSection({
           </div>
         </div>
       </div>
+      )}
     </section>
   );
 }

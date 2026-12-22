@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeDarkChannelPrior,
   buildArPresets,
+  buildLiveArPreset,
   buildSkySampleAssets,
   N95_PM25_ALERT_THRESHOLD,
 } from '../dcpAnalyzer';
@@ -59,6 +60,49 @@ describe('dcpAnalyzer', () => {
 
     expect(byId['hcm-no2'].no2).toBeCloseTo(31.88, 2);
     expect(byId['hcm-no2'].mode).toBe('no2-spectrum');
+  });
+
+  it('builds a dynamic live-now AR preset from a real-time city snapshot', () => {
+    const livePreset = buildLiveArPreset({
+      city: 'Hanoi',
+      cityNameVi: 'Hà Nội',
+      source: 'live-api',
+      referenceDate: '2026-12-23',
+      observedLabel: 'LIVE Open-Meteo (2026-12-23 · 09:00)',
+      features: {
+        us_aqi: 142,
+        pm2_5: 52.5,
+        pm10: 71,
+        carbon_monoxide: 620,
+        nitrogen_dioxide: 29,
+        sulphur_dioxide: 14,
+        ozone: 45,
+        aerosol_optical_depth: 0.61,
+        uv_index: 1.1,
+        aqi_lag1: 120,
+        pm25_lag1: 42,
+        month: 12,
+      },
+      featureVector: [],
+      currentNow: {
+        timestamp: '2026-12-23T09:00',
+        hourLabel: '09:00',
+        us_aqi: 158,
+        pm2_5: 68.4,
+        pm10: 84,
+        carbon_monoxide: 710,
+        nitrogen_dioxide: 33,
+        sulphur_dioxide: 16,
+        ozone: 40,
+        aerosol_optical_depth: 0.68,
+        uv_index: 1.2,
+      },
+    });
+    expect(livePreset.id).toBe('live-now');
+    expect(livePreset.pm25).toBeCloseTo(68.4, 1);
+    expect(livePreset.usAqi).toBeCloseTo(158, 1);
+    expect(livePreset.needsN95).toBe(true);
+    expect(livePreset.label).toContain('Hà Nội');
   });
 
   it('resolves all 3 preloaded sky sample assets via BASE_URL for GitHub Pages /air-oi/', () => {
