@@ -242,17 +242,6 @@ export function TimeSeriesExplorer({
           <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-50 sm:text-2xl">
             Diễn biến Đa chỉ tiêu &amp; Bộ tua Thời gian 2022–2026
           </h2>
-          {metric === 'no2' && (
-            <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-xl border border-[#34D399]/35 bg-[#34D399]/10 px-3 py-1.5 text-xs text-emerald-100">
-              <Info className="h-3.5 w-3.5 shrink-0 text-[#34D399]" aria-hidden="true" />
-              <span>
-                <strong>Nghịch lý 3 (NO2 đô thị):</strong> TP.HCM có nồng độ NO2 trung bình cao nhất (
-                <span className="font-mono font-bold text-[#34D399]">{hcmcNo2} µg/m³</span>), vượt cả Hà Nội (
-                <span className="font-mono text-[#38BDF8]">{hnNo2}</span>) và gấp hơn 2 lần Hải Phòng (
-                <span className="font-mono text-[#FB923C]">{hpNo2}</span>).
-              </span>
-            </p>
-          )}
         </div>
 
         <div
@@ -289,6 +278,19 @@ export function TimeSeriesExplorer({
           </span>
         </div>
       </div>
+
+      {/* Paradox 3 NO2 insight placed below the warning banner so the top metric nav stays locked */}
+      {metric === 'no2' && (
+        <p className="mt-2.5 flex items-center gap-2 rounded-2xl border border-[#34D399]/35 bg-[#34D399]/10 px-3.5 py-2.5 text-xs text-emerald-100">
+          <Info className="h-4 w-4 shrink-0 text-[#34D399]" aria-hidden="true" />
+          <span>
+            <strong>Nghịch lý 3 (NO2 đô thị):</strong> TP.HCM có nồng độ NO2 trung bình cao nhất (
+            <span className="font-mono font-bold text-[#34D399]">{hcmcNo2} µg/m³</span>), vượt cả Hà Nội (
+            <span className="font-mono text-[#38BDF8]">{hnNo2}</span>) và gấp hơn 2 lần Hải Phòng (
+            <span className="font-mono text-[#FB923C]">{hpNo2}</span>).
+          </span>
+        </p>
+      )}
 
       {/* City toggle chips + Active month readout (fixed non-wrapping layout prevents hover jump) */}
       <div className="mt-4 flex flex-col gap-2.5 border-y border-slate-800/90 py-3 lg:flex-row lg:items-center lg:justify-between">
