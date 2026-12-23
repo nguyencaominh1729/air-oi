@@ -5,6 +5,7 @@ const RF_MODEL_RELATIVE_PATH = 'data/rf_model.json';
 
 let bundlePromise: Promise<AirQualityBundle> | null = null;
 let rfModelPromise: Promise<RfModel> | null = null;
+let cachedRfModel: RfModel | null = null;
 let rfModelLoaded = false;
 
 export function buildDataUrl(
@@ -43,16 +44,22 @@ export function loadRfModel(): Promise<RfModel> {
   if (!rfModelPromise) {
     rfModelPromise = fetchJson<RfModel>(RF_MODEL_RELATIVE_PATH)
       .then((model) => {
+        cachedRfModel = model;
         rfModelLoaded = true;
         return model;
       })
       .catch((error: unknown) => {
         rfModelPromise = null;
+        cachedRfModel = null;
         rfModelLoaded = false;
         throw error;
       });
   }
   return rfModelPromise;
+}
+
+export function getCachedRfModel(): RfModel | null {
+  return cachedRfModel;
 }
 
 export function isRfModelLoaded(): boolean {
@@ -62,5 +69,6 @@ export function isRfModelLoaded(): boolean {
 export function clearDataCache(): void {
   bundlePromise = null;
   rfModelPromise = null;
+  cachedRfModel = null;
   rfModelLoaded = false;
 }

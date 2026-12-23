@@ -505,8 +505,8 @@ export function Pm25AqiScatter({ bundle }: Pm25AqiScatterProps) {
         </div>
       </div>
 
-      {/* Live Hovered Record Inspector Bar */}
-      <div className="mt-3 flex min-h-[42px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-950/70 px-4 py-2 text-xs">
+      {/* Live Hovered Record Inspector Bar (stable height prevents bottom-of-page jitter) */}
+      <div className="mt-3 flex min-h-[46px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800/90 bg-slate-950/70 px-4 py-2 text-xs lg:flex-nowrap">
         {hoveredRecord ? (
           <>
             <div className="flex flex-wrap items-center gap-2.5">

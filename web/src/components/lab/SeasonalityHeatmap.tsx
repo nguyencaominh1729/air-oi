@@ -62,8 +62,8 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
       id="section-seasonality"
       className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 font-mono text-xs text-amber-300">
             <CalendarDays className="h-4 w-4" aria-hidden="true" />
             <span>PANDAS PIVOT · THÁNG × THÀNH PHỐ</span>
@@ -80,20 +80,29 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
           </p>
         </div>
 
-        <div className="rounded-xl border border-white/[0.09] bg-[#0B0D0F]/85 px-3.5 py-2.5 font-mono text-xs text-slate-200">
-          <div className="flex items-center gap-2">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: selectedBrand.stroke }}
-            />
-            <span className="font-sans font-semibold text-slate-100">
-              {selectedBrand.nameVi}
+        {/* Fixed-dimension 2-line inspector prevents flex-wrap vertical layout shift on cell hover */}
+        <div className="w-full shrink-0 rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/85 px-4 py-2.5 font-mono text-xs text-slate-200 lg:w-[300px]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2 truncate">
+              <span
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: selectedBrand.stroke }}
+              />
+              <span className="truncate font-sans font-semibold text-slate-100">
+                {selectedBrand.nameVi}
+              </span>
             </span>
-            <span className="text-slate-400">· Tháng {selectedCell.month}:</span>
-            <strong style={{ color: selectedStyle.hex }}>
+            <span className="shrink-0 text-slate-400 tabular-nums">
+              Tháng {selectedCell.month}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 tabular-nums">
+            <strong className="shrink-0" style={{ color: selectedStyle.hex }}>
               {selectedCell.value.toFixed(2)} AQI
             </strong>
-            <span className="text-slate-400">({selectedStyle.labelVi})</span>
+            <span className="truncate text-[11px] text-slate-300">
+              {selectedStyle.labelVi}
+            </span>
           </div>
         </div>
       </div>
@@ -106,7 +115,7 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
         </span>
       </div>
 
-      <div className="mt-5 overflow-x-auto">
+      <div className="mt-5 overflow-x-auto py-1">
         <div className="min-w-[720px]">
           <div className="grid grid-cols-[124px_repeat(12,minmax(0,1fr))] gap-1.5 text-center font-mono text-xs text-slate-300">
             <div className="text-left font-sans text-xs font-semibold text-slate-400">

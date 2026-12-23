@@ -6,6 +6,7 @@ import {
   createEmptyTelemetry,
   detectHandCoveringNoseMouth,
   extractMirroredHandCenters,
+  extractMirroredIndexFingerTips,
   FACE_LANDMARKER_MODEL_URL,
   HAND_LANDMARKER_MODEL_URL,
   INFERENCE_HEIGHT,
@@ -58,7 +59,7 @@ interface LoadedLandmarkers {
   handLandmarker: HandLandmarker;
 }
 
-// Module-level cached MediaPipe tasks so switching between AR Overlay and N95 Game is instant
+// Module-level cached MediaPipe tasks so switching between AR Overlay and Air Ninja is instant
 let cachedLandmarkersPromise: Promise<LoadedLandmarkers> | null = null;
 // Strictly monotonic timestamp across MediaPipe VIDEO mode calls
 let globalLastVideoTimestampMs = 0;
@@ -155,27 +156,27 @@ function stopMediaStream(stream: MediaStream | null): void {
 function mapCameraErrorToVietnamese(err: unknown): string {
   const name = err instanceof Error ? err.name : '';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-    return 'Quyền truy cập camera bị từ chối — đã tự kích hoạt điều khiển bàn phím (←/→, Shift/Space).';
+    return 'Quyền truy cập camera bị từ chối — đã tự kích hoạt chế độ dự phòng (kéo chuột để chém & phím ←/→ né).';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return 'Không phát hiện webcam trên thiết bị — đã tự kích hoạt điều khiển bàn phím (←/→, Shift/Space).';
+    return 'Không phát hiện webcam trên thiết bị — đã tự kích hoạt chế độ dự phòng (kéo chuột để chém & phím ←/→ né).';
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return 'Webcam đang được ứng dụng khác sử dụng — đã chuyển sang chế độ bàn phím (←/→, Shift/Space).';
+    return 'Webcam đang được ứng dụng khác sử dụng — đã chuyển sang chế độ dự phòng (kéo chuột & phím ←/→).';
   }
-  return 'Không thể khởi động webcam — đã tự kích hoạt điều khiển bàn phím (←/→, Shift/Space).';
+  return 'Không thể khởi động webcam — đã tự kích hoạt chế độ dự phòng (kéo chuột để chém & phím ←/→ né).';
 }
 
 const NOSE_ZONE_OCCLUSION_TTL_MS = 1400;
 
 /**
- * Shared Computer Vision pipeline hook for Mode 2 (Webcam AR & Khiên N95):
+ * Shared Computer Vision pipeline hook for Mode 2 (Webcam AR & Air Ninja):
  * - Acquires getUserMedia at 640x480
  * - Downsamples frames to 320x240 before running MediaPipe FaceLandmarker + HandLandmarker
  * - Loads WASM from jsDelivr CDN pinned to exact installed @mediapipe/tasks-vision version
  * - Throttles CV inference to 25 FPS decoupled from 60 FPS canvas render loops
  * - Guarantees track.stop() on overlay close, disable, or Mode switch
- * - Gracefully degrades to keyboard controls when camera is absent or denied
+ * - Gracefully degrades to mouse/keyboard controls when camera is absent or denied
  */
 export function useVisionPipeline({
   enabled,
@@ -273,7 +274,7 @@ export function useVisionPipeline({
           setCameraActive(false);
           setStatus('fallback-keyboard');
           setNoticeVi(
-            'Trình duyệt không hỗ trợ webcam — đã tự bật điều khiển bàn phím (←/→, Shift/Space).',
+            'Trình duyệt không hỗ trợ webcam — đã tự bật chế độ dự phòng (kéo chuột để chém & phím ←/→ né).',
           );
         }
         return;
@@ -352,7 +353,7 @@ export function useVisionPipeline({
       } else if (enableLandmarkers) {
         setModelsReady(false);
         setNoticeVi(
-          'Webcam đã sẵn sàng, nhưng chưa tải được mô hình AI từ CDN — vẫn điều khiển bình thường bằng bàn phím (←/→, Shift/Space).',
+          'Webcam đã sẵn sàng, nhưng chưa tải được mô hình AI từ CDN — vẫn chơi bình thường bằng kéo chuột & phím ←/→.',
         );
       }
 
@@ -391,6 +392,9 @@ export function useVisionPipeline({
         let handLandmarksList: ReturnType<
           HandLandmarker['detectForVideo']
         >['landmarks'] = [];
+        let handHandednessList: ReturnType<
+          HandLandmarker['detectForVideo']
+        >['handedness'] = [];
 
         try {
           const faceRes = loadedModels.faceLandmarker.detectForVideo(
@@ -408,8 +412,10 @@ export function useVisionPipeline({
             ts,
           );
           handLandmarksList = handRes.landmarks ?? [];
+          handHandednessList = handRes.handedness ?? [];
         } catch {
           handLandmarksList = [];
+          handHandednessList = [];
         }
 
         inferFramesInWindow++;
@@ -448,6 +454,10 @@ export function useVisionPipeline({
           headTilt,
           handCoveringNoseMouth,
           handPoints: extractMirroredHandCenters(handLandmarksList),
+          indexFingerTips: extractMirroredIndexFingerTips(
+            handLandmarksList,
+            handHandednessList,
+          ),
           inferenceFps: measuredFps,
         };
       };

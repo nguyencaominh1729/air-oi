@@ -295,28 +295,26 @@ export function OpenMeteoLiveCard({
                 borderTopColor: brand.stroke,
               }}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: brand.stroke }}
-                    />
-                    <h3 className="text-base font-bold text-slate-50">
-                      {snap.cityNameVi}
-                    </h3>
-                  </div>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">
-                    {snap.observedLabel}
-                  </p>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: brand.stroke }}
+                  />
+                  <h3 className="truncate text-base font-bold text-slate-50">
+                    {snap.cityNameVi}
+                  </h3>
                 </div>
 
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${forecastStyle.badgeClass}`}
+                  className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${forecastStyle.badgeClass}`}
                 >
                   {forecastStyle.labelVi}
                 </span>
               </div>
+              <p className="mt-1 truncate font-mono text-[11px] text-slate-400">
+                {snap.observedLabel}
+              </p>
 
               <div className="mt-3.5 flex items-baseline justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-3">
                 <div>

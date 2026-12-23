@@ -39,6 +39,8 @@ export function App() {
     setMode(nextMode);
     if (nextMode === 'lab') {
       setStageScene('storytelling');
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
     const targetHash = modeToHash(nextMode);
     if (window.location.hash !== targetHash) {
@@ -102,7 +104,7 @@ export function App() {
     };
   }, [reloadNonce]);
 
-  // Global keyboard shortcuts: Ctrl+K / Cmd+K, 1 (#lab), 2 (#stage), G (Chơi Khiên N95)
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K, 1 (#lab), 2 (#stage), G (Air Ninja — Chém bụi mịn)
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
@@ -129,7 +131,7 @@ export function App() {
         selectMode('stage');
       } else if (event.key.toLowerCase() === 'g') {
         event.preventDefault();
-        handleOpenStageScene('n95');
+        handleOpenStageScene('air-ninja');
       }
     };
 
@@ -142,8 +144,8 @@ export function App() {
       setActiveCommand(command);
       setCommandSeq((seq) => seq + 1);
       if (command.mode === 'stage') {
-        if (command.id === 'n95-shield') {
-          handleOpenStageScene('n95');
+        if (command.id === 'air-ninja') {
+          handleOpenStageScene('air-ninja');
         } else {
           handleOpenStageScene('storytelling', 'overview');
         }
@@ -212,7 +214,7 @@ export function App() {
               Không khí Việt Nam (Three.js + Random Forest)
             </span>
             <span className="font-mono text-[11px] text-neutral-500">
-              Phím tắt: 1 (#lab) · 2 (#stage) · G (Khiên N95) · Ctrl+K (Bảng
+              Phím tắt: 1 (#lab) · 2 (#stage) · G (Air Ninja) · Ctrl+K (Bảng
               lệnh)
             </span>
           </div>

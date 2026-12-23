@@ -45,7 +45,7 @@ export type { StoryChapterId } from '../../lib/stageStory';
 export interface Stage3DSceneProps {
   bundle: AirQualityBundle;
   initialChapter?: StoryChapterId;
-  /** True when Webcam AR or N95 mini-game overlay is open: halts WebGL RAF loop for 60 FPS stability */
+  /** True when Webcam AR or Air Ninja overlay is open: halts WebGL RAF loop for 60 FPS stability */
   suspended?: boolean;
 }
 
@@ -384,7 +384,7 @@ export function Stage3DScene({
   autoRotateRef.current = autoRotate;
   suspendedRef.current = suspended;
 
-  // Hard pause / resume the Three.js RAF loop whenever Webcam AR or N95 overlay opens/closes
+  // Hard pause / resume the Three.js RAF loop whenever Webcam AR or Air Ninja overlay opens/closes
   useEffect(() => {
     if (suspended) {
       renderLoopControlRef.current?.pause();
@@ -1924,7 +1924,7 @@ export function Stage3DScene({
 
         <p className="hidden font-mono text-[11px] text-slate-400/90 sm:block">
           Phím ← / → chuyển chương hoặc tháng · Phím T bật/tắt Time-Lapse · Phím
-          G chơi Khiên N95 · Cuộn chuột zoom cận cảnh bụi 3D
+          G mở Air Ninja (Chém bụi mịn) · Cuộn chuột zoom cận cảnh bụi 3D
         </p>
       </div>
 

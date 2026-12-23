@@ -5,6 +5,7 @@ import {
   computeHeadTilt,
   computeNoseMouthZone,
   detectHandCoveringNoseMouth,
+  extractMirroredIndexFingerTips,
   MEDIAPIPE_VISION_VERSION,
   MEDIAPIPE_WASM_URL,
   type LandmarkPoint,
@@ -83,5 +84,25 @@ describe('visionMath', () => {
 
     const coveringHand = createSyntheticHand(zone!.noseTipX, zone!.noseTipY + 0.02);
     expect(detectHandCoveringNoseMouth(zone, [coveringHand])).toBe(true);
+  });
+
+  it('extracts mirrored index fingertip (landmark #8) coordinates for up to 2 hands', () => {
+    const leftHand = Array.from({ length: 21 }, () => ({ x: 0.7, y: 0.4, z: 0 }));
+    leftHand[8] = { x: 0.25, y: 0.35, z: 0 }; // mirrored x = 0.75
+
+    const rightHand = Array.from({ length: 21 }, () => ({ x: 0.3, y: 0.5, z: 0 }));
+    rightHand[8] = { x: 0.8, y: 0.6, z: 0 }; // mirrored x = 0.20
+
+    const tips = extractMirroredIndexFingerTips(
+      [leftHand, rightHand],
+      [[{ categoryName: 'Left' }], [{ categoryName: 'Right' }]],
+    );
+    expect(tips).toHaveLength(2);
+    expect(tips[0].slotId).toBe('Left');
+    expect(tips[0].x).toBeCloseTo(0.75, 4);
+    expect(tips[0].y).toBeCloseTo(0.35, 4);
+    expect(tips[1].slotId).toBe('Right');
+    expect(tips[1].x).toBeCloseTo(0.2, 4);
+    expect(tips[1].y).toBeCloseTo(0.6, 4);
   });
 });

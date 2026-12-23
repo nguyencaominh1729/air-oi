@@ -59,12 +59,12 @@ export const QUICK_JUMP_COMMANDS: readonly QuickJumpCommand[] = [
     keywords: ['3d', 'storytelling', 'stage', 'trinh dien', 'three'],
   },
   {
-    id: 'n95-shield',
-    label: 'Chơi Khiên N95',
-    subtitle: 'Trải nghiệm tương tác phòng hộ hạt bụi mịn PM2.5 trong ngày cao điểm',
+    id: 'air-ninja',
+    label: 'Air Ninja (Chém bụi mịn)',
+    subtitle: 'Mini-game CV 35s: vung 2 tay chém bụi PM2.5, né bẫy NO2 & hạ Boss Hải Phòng',
     mode: 'stage',
     category: 'Stage Showcase',
-    keywords: ['khien', 'n95', 'game', 'choi', 'stage', 'bui min'],
+    keywords: ['air ninja', 'ninja', 'chem bui', 'bui min', 'game', 'choi', 'stage', 'cv', 'boss'],
   },
 ];
 

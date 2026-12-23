@@ -29,6 +29,13 @@ function getCommandAccent(command: QuickJumpCommand): {
   badgeClass: string;
   targetHint: string;
 } {
+  if (command.id === 'air-ninja') {
+    return {
+      iconClass: 'border-cyan-400/45 bg-cyan-400/15 text-cyan-300',
+      badgeClass: 'bg-cyan-400/15 text-cyan-300',
+      targetHint: 'Phím G',
+    };
+  }
   if (command.mode === 'stage') {
     return {
       iconClass: 'border-sky-400/35 bg-sky-400/15 text-sky-300',
@@ -202,7 +209,7 @@ export function CommandPalette({
               setActiveIndex(0);
             }}
             onKeyDown={handleInputKeyDown}
-            placeholder="Tìm nhanh: Hà Nội, Hải Phòng 19/05, WHO, RF, Khiên N95..."
+            placeholder="Tìm nhanh: Hà Nội, Hải Phòng 19/05, WHO, RF, Air Ninja..."
             aria-label="Tìm lệnh nhảy nhanh"
             className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />

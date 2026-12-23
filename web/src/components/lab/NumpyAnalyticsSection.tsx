@@ -328,8 +328,8 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
         id="section-correlation"
         className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 font-mono text-xs text-sky-300">
               <Grid3X3 className="h-4 w-4" aria-hidden="true" />
               <span>MA TRẬN TƯƠNG QUAN PEARSON · 11 × 11 BIẾN</span>
@@ -346,9 +346,9 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
             </p>
           </div>
 
-          {/* Selected pair live readout */}
-          <div className="rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/85 px-4 py-2.5 text-xs">
-            <div className="font-mono font-bold text-slate-100">
+          {/* Fixed-width selected pair live readout prevents flex-wrap vertical jump on cell hover */}
+          <div className="w-full shrink-0 rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/85 px-4 py-2.5 text-xs lg:w-[320px]">
+            <div className="truncate font-mono font-bold text-slate-100 tabular-nums">
               {METRIC_META[selectedRowKey]?.short} ↔{' '}
               {METRIC_META[selectedColKey]?.short}:{' '}
               <span
@@ -360,7 +360,7 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
                 {selectedR.toFixed(2)}
               </span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-300">
+            <div className="mt-0.5 truncate text-[11px] text-slate-300">
               {interpretCorrelation(selectedR)}
             </div>
           </div>
@@ -388,9 +388,9 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
           tabIndex={0}
           role="region"
           aria-label="Ma trận tương quan Pearson 11 biến chất lượng không khí"
-          className="table-scroll-region mt-3 pb-1"
+          className="table-scroll-region mt-3 overflow-y-hidden"
         >
-          <div className="min-w-[780px]">
+          <div className="min-w-[780px] p-1.5">
             <div
               className="grid gap-1"
               style={{

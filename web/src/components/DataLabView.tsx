@@ -27,6 +27,7 @@ import {
   Shield,
   ShieldAlert,
   Sparkles,
+  Swords,
   Terminal,
   Users,
   WifiOff,
@@ -44,7 +45,7 @@ import {
   CITY_BRAND_COLORS,
   getAqiStyle,
 } from '../lib/aqiScale';
-import { loadRfModel } from '../lib/dataLoader';
+import { getCachedRfModel, loadRfModel } from '../lib/dataLoader';
 import { buildHealthRecommendations } from '../lib/healthRecommendations';
 import {
   extractOfflineFallbackSnapshots,
@@ -107,7 +108,7 @@ const LAB_TABS: ReadonlyArray<{
   {
     id: 'ai',
     label: 'Phòng Lab AI 3D',
-    shortLabel: 'Lab AI 3D',
+    shortLabel: 'AI 3D',
     badge: 'RF 150 cây',
   },
 ];
@@ -189,7 +190,7 @@ interface DataLabViewProps {
   commandSeq: number;
   onClearCommand: () => void;
   onOpenStageScene: (
-    scene: 'storytelling' | 'n95',
+    scene: 'storytelling' | 'air-ninja',
     chapter?: StoryChapterId,
   ) => void;
   liveFeed: LiveFeedResult | null;
@@ -224,8 +225,8 @@ export function DataLabView({
   const [backdropPaused, setBackdropPaused] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState('');
 
-  // Shared lazy-loaded RF model state (never fetched on initial page load)
-  const [rfModel, setRfModel] = useState<RfModel | null>(null);
+  // Shared lazy-loaded RF model state (persists across #lab <-> #stage switches via dataLoader cache)
+  const [rfModel, setRfModel] = useState<RfModel | null>(() => getCachedRfModel());
   const [rfLoading, setRfLoading] = useState(false);
   const [rfError, setRfError] = useState<string | null>(null);
 
@@ -508,7 +509,7 @@ export function DataLabView({
                 </p>
               </div>
 
-              {/* Right Quick Actions: Live Refresh + Stage 3D + N95 + Ambient Toggle */}
+              {/* Right Quick Actions: Live Refresh + Stage 3D + Air Ninja + Ambient Toggle */}
               <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
                 <button
                   type="button"
@@ -535,11 +536,12 @@ export function DataLabView({
 
                 <button
                   type="button"
-                  onClick={() => onOpenStageScene('n95')}
+                  onClick={() => onOpenStageScene('air-ninja')}
+                  title="Air Ninja (Chém bụi mịn) — Phím G"
                   className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-2 text-xs font-semibold text-neutral-200 backdrop-blur-md transition-colors hover:border-[#7EE0A3]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
                 >
-                  <Shield className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
-                  <span>Khiên N95</span>
+                  <Swords className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
+                  <span>Air Ninja</span>
                 </button>
 
                 <button
@@ -571,7 +573,7 @@ export function DataLabView({
               role="tablist"
               aria-label="Phân khu Data Lab 3D"
               onKeyDown={handleTabKeyDown}
-              className="studio-tablist-scroller flex w-full items-center gap-1 lg:w-auto"
+              className="studio-tablist-scroller flex w-full items-center justify-between gap-1 sm:justify-start lg:w-auto"
             >
               {LAB_TABS.map((tab) => {
                 const selected = activeTab === tab.id;
@@ -595,7 +597,7 @@ export function DataLabView({
                     aria-selected={selected}
                     tabIndex={selected ? 0 : -1}
                     onClick={() => selectTabWithScroll(tab.id)}
-                    className={`studio-tab-btn inline-flex cursor-pointer items-center gap-1.5 rounded-2xl px-3 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:gap-2 sm:px-4 sm:py-2.5 sm:text-[13px] ${
+                    className={`studio-tab-btn inline-flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-2xl px-2 py-2 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:justify-start sm:gap-2 sm:px-4 sm:py-2.5 sm:text-[13px] ${
                       selected
                         ? 'bg-[#7EE0A3] text-[#0B0D0F] shadow-sm shadow-[#7EE0A3]/25'
                         : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'

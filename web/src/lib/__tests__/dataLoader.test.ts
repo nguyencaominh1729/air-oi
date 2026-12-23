@@ -3,6 +3,7 @@ import type { AirQualityBundle, RfModel } from '../../types/airQuality';
 import {
   buildDataUrl,
   clearDataCache,
+  getCachedRfModel,
   loadAirQualityBundle,
   loadRfModel,
 } from '../dataLoader';
@@ -84,14 +85,19 @@ describe('dataLoader caching and lazy loading', () => {
       new Response(JSON.stringify(mockRf), { status: 200 }),
     );
 
+    expect(getCachedRfModel()).toBeNull();
     const first = await loadRfModel();
     const second = await loadRfModel();
 
     expect(first.n_estimators).toBe(150);
     expect(second).toBe(first);
+    expect(getCachedRfModel()).toBe(first);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toMatch(
       /data\/rf_model\.json$/,
     );
+
+    clearDataCache();
+    expect(getCachedRfModel()).toBeNull();
   });
 });

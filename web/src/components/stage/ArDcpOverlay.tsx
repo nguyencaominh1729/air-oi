@@ -19,9 +19,9 @@ import {
   Radio,
   RefreshCw,
   ScanFace,
-  Shield,
   ShieldAlert,
   Sparkles,
+  Swords,
   Upload,
   X,
 } from 'lucide-react';
@@ -49,7 +49,7 @@ export interface ArDcpOverlayProps {
   bundle: AirQualityBundle | null;
   initialTab?: ArDcpTab;
   onClose: () => void;
-  onOpenN95Game?: () => void;
+  onOpenAirNinja?: () => void;
   liveFeed?: LiveFeedResult | null;
   liveLoading?: boolean;
   onRefreshLive?: () => void;
@@ -100,7 +100,7 @@ export function ArDcpOverlay({
   bundle,
   initialTab = 'ar',
   onClose,
-  onOpenN95Game,
+  onOpenAirNinja,
   liveFeed,
   liveLoading = false,
   onRefreshLive,
@@ -764,17 +764,17 @@ export function ArDcpOverlay({
           </div>
 
           <div className="flex items-center gap-2">
-            {onOpenN95Game && (
+            {onOpenAirNinja && (
               <button
                 type="button"
                 onClick={() => {
                   vision.stopCamera();
-                  onOpenN95Game();
+                  onOpenAirNinja();
                 }}
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 focus-visible:outline-2 focus-visible:outline-emerald-400"
               >
-                <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Chơi Khiên N95</span>
+                <Swords className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Air Ninja (Chém bụi mịn)</span>
               </button>
             )}
 

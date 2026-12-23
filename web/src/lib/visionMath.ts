@@ -25,6 +25,18 @@ export interface HeadTiltReading {
   steer: number;
 }
 
+export interface MirroredFingerBladePoint {
+  /** 'Left' | 'Right' | 'Hand0' | 'Hand1' for per-hand blade tracking */
+  slotId: string;
+  /** Mirrored normalized x (0..1) of index fingertip landmark #8 */
+  x: number;
+  /** Normalized y (0..1) of index fingertip landmark #8 */
+  y: number;
+  /** Mirrored palm center for optional visual anchor */
+  palmX: number;
+  palmY: number;
+}
+
 export interface VisionFrameTelemetry {
   timestampMs: number;
   hasFace: boolean;
@@ -36,6 +48,8 @@ export interface VisionFrameTelemetry {
   handCoveringNoseMouth: boolean;
   /** Mirrored palm center points for visual HUD overlay */
   handPoints: ReadonlyArray<{ x: number; y: number }>;
+  /** Mirrored index fingertip (landmark #8) coordinates for up to 2 hands (Air Ninja blades) */
+  indexFingerTips: ReadonlyArray<MirroredFingerBladePoint>;
   inferenceFps: number;
 }
 
@@ -70,6 +84,7 @@ const IDX_RIGHT_CHEEK = 234;
 const IDX_LEFT_CHEEK = 454;
 
 // Key MediaPipe HandLandmarker indices (21-point skeleton)
+const IDX_INDEX_FINGER_TIP = 8;
 const HAND_COVER_PROBE_INDICES = [0, 5, 8, 9, 12, 13, 16, 17, 20] as const;
 
 function clamp(v: number, min: number, max: number): number {
@@ -240,6 +255,48 @@ export function extractMirroredHandCenters(
   return centers;
 }
 
+/**
+ * Extracts mirrored index fingertip coordinates (MediaPipe HandLandmarker landmark #8)
+ * for up to 2 hands so Air Ninja can render dual glowing Fruit-Ninja-style blades.
+ */
+export function extractMirroredIndexFingerTips(
+  handLandmarksList: ReadonlyArray<ReadonlyArray<LandmarkPoint>> | null | undefined,
+  handednessList?: ReadonlyArray<ReadonlyArray<{ categoryName?: string }>> | null,
+): MirroredFingerBladePoint[] {
+  if (!handLandmarksList || handLandmarksList.length === 0) {
+    return [];
+  }
+  const tips: MirroredFingerBladePoint[] = [];
+  const usedSlots = new Set<string>();
+  const maxHands = Math.min(2, handLandmarksList.length);
+
+  for (let i = 0; i < maxHands; i++) {
+    const hand = handLandmarksList[i];
+    if (!hand || hand.length <= IDX_INDEX_FINGER_TIP) continue;
+    const tip = hand[IDX_INDEX_FINGER_TIP];
+    const palm = hand[9] ?? hand[0] ?? tip;
+    if (!tip) continue;
+
+    const rawLabel = handednessList?.[i]?.[0]?.categoryName;
+    let slotId =
+      rawLabel === 'Left' || rawLabel === 'Right' ? rawLabel : `Hand${i}`;
+    if (usedSlots.has(slotId)) {
+      slotId = `${slotId}-${i}`;
+    }
+    usedSlots.add(slotId);
+
+    tips.push({
+      slotId,
+      x: mirrorX(tip.x),
+      y: clamp(tip.y, 0, 1),
+      palmX: mirrorX(palm.x),
+      palmY: clamp(palm.y, 0, 1),
+    });
+  }
+
+  return tips;
+}
+
 export function createEmptyTelemetry(): VisionFrameTelemetry {
   return {
     timestampMs: 0,
@@ -249,6 +306,7 @@ export function createEmptyTelemetry(): VisionFrameTelemetry {
     headTilt: { angleRad: 0, angleDeg: 0, steer: 0 },
     handCoveringNoseMouth: false,
     handPoints: [],
+    indexFingerTips: [],
     inferenceFps: 0,
   };
 }

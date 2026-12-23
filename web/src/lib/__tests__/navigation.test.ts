@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  filterQuickJumpCommands,
   modeToHash,
   parseModeFromHash,
   QUICK_JUMP_COMMANDS,
@@ -50,7 +51,7 @@ describe('QUICK_JUMP_COMMANDS', () => {
       'Chuẩn WHO 2021',
       'Random Forest R2=0.84',
       '3D Storytelling',
-      'Chơi Khiên N95',
+      'Air Ninja (Chém bụi mịn)',
     ]);
 
     expect(
@@ -59,5 +60,10 @@ describe('QUICK_JUMP_COMMANDS', () => {
     expect(
       QUICK_JUMP_COMMANDS.filter((cmd) => cmd.mode === 'stage'),
     ).toHaveLength(2);
+
+    const matched = filterQuickJumpCommands('air ninja');
+    expect(matched).toHaveLength(1);
+    expect(matched[0].id).toBe('air-ninja');
+    expect(filterQuickJumpCommands('chem bui')[0]?.id).toBe('air-ninja');
   });
 });

@@ -290,8 +290,8 @@ export function TimeSeriesExplorer({
         </div>
       </div>
 
-      {/* City toggle chips + Active month readout */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-slate-800/90 py-3">
+      {/* City toggle chips + Active month readout (fixed non-wrapping layout prevents hover jump) */}
+      <div className="mt-4 flex flex-col gap-2.5 border-y border-slate-800/90 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {CITIES.map((city) => {
             const brand = CITY_BRAND_COLORS[city];
@@ -325,20 +325,28 @@ export function TimeSeriesExplorer({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-300">
-          <span>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-slate-300 lg:shrink-0 lg:flex-nowrap">
+          <span className="whitespace-nowrap tabular-nums">
             Mốc:{' '}
             <strong className="text-slate-50">
               {activeMonth}
               {activeMonthIsIncomplete ? '*' : ''}
             </strong>
           </span>
-          <span className="text-slate-400">({activeDays} ngày · {metricMeta.unit})</span>
-          {activeMonthIsIncomplete && (
-            <span className="rounded-md border border-amber-400/45 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-              Năm {activeYear} không đủ 12 tháng
-            </span>
-          )}
+          <span className="whitespace-nowrap text-slate-400 tabular-nums">
+            ({activeDays} ngày · {metricMeta.unit})
+          </span>
+          <span
+            className={`whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+              activeMonthIsIncomplete
+                ? 'border-amber-400/45 bg-amber-500/15 text-amber-200'
+                : 'border-slate-700/80 bg-slate-900/70 text-slate-400'
+            }`}
+          >
+            {activeMonthIsIncomplete
+              ? `Năm ${activeYear} thiếu tháng`
+              : `Năm ${activeYear} đủ 12T`}
+          </span>
         </div>
       </div>
 
