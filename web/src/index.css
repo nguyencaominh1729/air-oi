@@ -96,29 +96,73 @@ html {
   }
 }
 
-.mobile-bottom-dock {
-  padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
-  padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
-  padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
-}
+@layer components {
+  .mobile-bottom-dock {
+    padding-bottom: max(0.45rem, env(safe-area-inset-bottom, 0px));
+    padding-left: max(0.5rem, env(safe-area-inset-left, 0px));
+    padding-right: max(0.5rem, env(safe-area-inset-right, 0px));
+  }
 
-.snap-strip {
-  display: flex;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
+  .snap-strip {
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
 
-.snap-strip::-webkit-scrollbar {
-  display: none;
-}
+  .snap-strip::-webkit-scrollbar {
+    display: none;
+  }
 
-/* Comfortable touch targets on phones & tablets (Modern Web Guidance) */
-@media (pointer: coarse) {
-  .touch-target {
-    min-height: 44px;
-    min-width: 44px;
+  /* Comfortable touch targets on phones & tablets (Modern Web Guidance) */
+  @media (pointer: coarse) {
+    .touch-target {
+      min-height: 44px;
+      min-width: 44px;
+    }
+  }
+
+  /* Unified obsidian glass surface across all Data Lab & Stage panels */
+  .glass-panel {
+    background: linear-gradient(
+      165deg,
+      rgb(18 21 24 / 0.9) 0%,
+      rgb(12 14 17 / 0.92) 100%
+    );
+    backdrop-filter: blur(18px);
+    border: 1px solid rgb(255 255 255 / 0.085);
+    box-shadow:
+      0 24px 56px -28px rgb(0 0 0 / 0.92),
+      inset 0 1px 0 0 rgb(255 255 255 / 0.07);
+  }
+
+  /* Signature warm alabaster hero city cards — crisp editorial contrast against obsidian cosmos */
+  .hero-city-card {
+    background: #f4f2ec;
+    color: #141618;
+    border-radius: 28px;
+    border: 2px solid transparent;
+    box-shadow:
+      0 24px 54px -20px rgb(0 0 0 / 0.72),
+      inset 0 1px 0 0 rgb(255 255 255 / 0.9);
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.28s ease,
+      border-color 0.28s ease;
+  }
+
+  .hero-city-card:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 30px 64px -18px rgb(0 0 0 / 0.82),
+      0 0 0 1px rgb(126 224 163 / 0.42);
+  }
+
+  .hero-city-card.active-card {
+    border-color: #7ee0a3;
+    box-shadow:
+      0 30px 68px -18px rgb(0 0 0 / 0.86),
+      0 0 0 4px rgb(126 224 163 / 0.22);
   }
 }
 
@@ -133,49 +177,6 @@ html {
     radial-gradient(36% 32% at 88% 22%, rgba(126, 224, 163, 0.08) 0%, transparent 70%),
     radial-gradient(32% 30% at 10% 78%, rgba(56, 189, 248, 0.05) 0%, transparent 72%);
   transition: background 0.85s ease;
-}
-
-/* Unified obsidian glass surface across all Data Lab & Stage panels */
-.glass-panel {
-  background: linear-gradient(
-    165deg,
-    rgb(18 21 24 / 0.9) 0%,
-    rgb(12 14 17 / 0.92) 100%
-  );
-  backdrop-filter: blur(18px);
-  border: 1px solid rgb(255 255 255 / 0.085);
-  box-shadow:
-    0 24px 56px -28px rgb(0 0 0 / 0.92),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.07);
-}
-
-/* Signature warm alabaster hero city cards — crisp editorial contrast against obsidian cosmos */
-.hero-city-card {
-  background: #f4f2ec;
-  color: #141618;
-  border-radius: 28px;
-  border: 2px solid transparent;
-  box-shadow:
-    0 24px 54px -20px rgb(0 0 0 / 0.72),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.9);
-  transition:
-    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.28s ease,
-    border-color 0.28s ease;
-}
-
-.hero-city-card:hover {
-  transform: translateY(-4px);
-  box-shadow:
-    0 30px 64px -18px rgb(0 0 0 / 0.82),
-    0 0 0 1px rgb(126 224 163 / 0.42);
-}
-
-.hero-city-card.active-card {
-  border-color: #7ee0a3;
-  box-shadow:
-    0 30px 68px -18px rgb(0 0 0 / 0.86),
-    0 0 0 4px rgb(126 224 163 / 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -318,15 +319,17 @@ input[type="range"].air-slider:focus-visible {
 }
 
 /* Responsive scroll-region tables with sticky headers */
-.table-scroll-region {
-  overflow: auto;
-  max-inline-size: 100%;
-  overscroll-behavior-x: contain;
-}
+@layer components {
+  .table-scroll-region {
+    overflow: auto;
+    max-inline-size: 100%;
+    overscroll-behavior-x: contain;
+  }
 
-.table-scroll-region:focus-visible {
-  outline: 2px solid #7ee0a3;
-  outline-offset: 2px;
+  .table-scroll-region:focus-visible {
+    outline: 2px solid #7ee0a3;
+    outline-offset: 2px;
+  }
 }
 
 /* Command Palette target highlight ring */
