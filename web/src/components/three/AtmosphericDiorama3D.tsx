@@ -72,13 +72,17 @@ export function AtmosphericDiorama3D({
     }
 
     const motionScale = prefersReducedMotion() ? 0.68 : 1.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 1.75),
+    );
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
 
-    const width = container.clientWidth || 560;
-    const height = container.clientHeight || 320;
-    renderer.setSize(width, height);
+    const width = container.clientWidth || 320;
+    const height = container.clientHeight || 248;
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.inset = '0';
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -363,7 +367,7 @@ export function AtmosphericDiorama3D({
       if (w > 0 && h > 0) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h);
+        renderer.setSize(w, h, false);
       }
     });
     resizeObs.observe(container);
@@ -536,34 +540,34 @@ export function AtmosphericDiorama3D({
         : 'Trần khí quyển nâng cao · Lưu thông thông thoáng';
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/92">
+    <div className="relative w-full min-w-0 overflow-hidden rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/92">
       {webglFailed ? (
-        <div className="flex h-[290px] items-center justify-center p-6 text-center text-xs text-neutral-400">
+        <div className="flex h-[248px] items-center justify-center p-6 text-center text-xs text-neutral-400 sm:h-[290px]">
           Mô hình Diorama 3D cần WebGL — vẫn hiển thị đầy đủ chỉ số dự báo bên dưới.
         </div>
       ) : (
         <div
           ref={containerRef}
-          className="h-[290px] w-full cursor-grab active:cursor-grabbing sm:h-[320px]"
+          className="relative h-[248px] w-full overflow-hidden cursor-grab active:cursor-grabbing sm:h-[300px] lg:h-[320px] short-landscape:h-[220px]"
           role="img"
           aria-label={`Mô hình thành phố 3D What-If cho ${CITY_BRAND_COLORS[city].nameVi} với US AQI dự báo ${predictedAqi.toFixed(1)}`}
         />
       )}
 
       {/* Top-left Live Prediction Badge */}
-      <div className="pointer-events-none absolute left-3 top-3 rounded-2xl border border-white/[0.1] bg-[#0B0D0F]/84 px-3.5 py-2 backdrop-blur-md">
+      <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-2xl border border-white/[0.1] bg-[#0B0D0F]/84 px-3 py-1.5 backdrop-blur-md sm:left-3 sm:top-3 sm:px-3.5 sm:py-2">
         <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#7EE0A3]">
           <Box className="h-3 w-3" aria-hidden="true" />
-          <span>3D Diorama · {CITY_BRAND_COLORS[city].nameVi}</span>
+          <span>{CITY_BRAND_COLORS[city].nameVi}</span>
         </div>
-        <div className="mt-0.5 flex items-baseline gap-2">
+        <div className="mt-0.5 flex items-baseline gap-1.5 sm:gap-2">
           <span
-            className="font-display text-3xl font-extrabold leading-none tabular-nums"
+            className="font-display text-2xl font-extrabold leading-none tabular-nums sm:text-3xl"
             style={{ color: aqiStyle.hex }}
           >
             {predictedAqi.toFixed(1)}
           </span>
-          <span className="font-mono text-[10px] text-neutral-400">
+          <span className="hidden font-mono text-[10px] text-neutral-400 sm:inline">
             AQI ngày mai
           </span>
           <span
@@ -572,19 +576,20 @@ export function AtmosphericDiorama3D({
             {aqiStyle.labelVi}
           </span>
         </div>
-        <p className="mt-0.5 font-mono text-[10px] text-neutral-400">
+        <p className="mt-0.5 hidden font-mono text-[10px] text-neutral-400 sm:block">
           {modelLabel}
         </p>
       </div>
 
       {/* Top-right 360° Spin + Zoom + Reset Controls */}
-      <div className="absolute right-3 top-3 flex items-center gap-1.5">
+      <div className="absolute right-2.5 top-2.5 flex items-center gap-1 sm:right-3 sm:top-3 sm:gap-1.5">
         <button
           type="button"
           onClick={() => setAutoRotate((v) => !v)}
           aria-pressed={autoRotate}
+          aria-label="Bật hoặc tắt xoay 360 độ"
           title="Bật/tắt xoay camera 360° (bụi 3D luôn bay liên tục)"
-          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-2 text-[11px] font-bold backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:px-2.5 ${
             autoRotate
               ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/20 text-[#7EE0A3]'
               : 'border-white/[0.12] bg-[#0B0D0F]/82 text-neutral-200 hover:bg-white/[0.14] hover:text-white'
@@ -595,7 +600,7 @@ export function AtmosphericDiorama3D({
             style={autoRotate ? { animationDuration: '6s' } : undefined}
             aria-hidden="true"
           />
-          <span>Xoay 360°</span>
+          <span className="hidden sm:inline">Xoay 360°</span>
         </button>
         <button
           type="button"
@@ -626,11 +631,11 @@ export function AtmosphericDiorama3D({
       </div>
 
       {/* Bottom Atmospheric Physics Status Bar */}
-      <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="rounded-full border border-white/[0.08] bg-[#0B0D0F]/84 px-3 py-1 text-[11px] font-medium text-neutral-200 backdrop-blur-md">
+      <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 sm:bottom-3 sm:left-3 sm:right-3">
+        <span className="truncate rounded-full border border-white/[0.08] bg-[#0B0D0F]/84 px-2.5 py-1 text-[10px] font-medium text-neutral-200 backdrop-blur-md sm:px-3 sm:text-[11px]">
           {physicalSummary}
         </span>
-        <span className="rounded-full border border-white/[0.08] bg-[#0B0D0F]/84 px-2.5 py-1 font-mono text-[10px] text-neutral-400 backdrop-blur-md">
+        <span className="hidden rounded-full border border-white/[0.08] bg-[#0B0D0F]/84 px-2.5 py-1 font-mono text-[10px] text-neutral-400 backdrop-blur-md sm:inline-block">
           PM2.5 {pm25.toFixed(0)} · NO2 {no2.toFixed(0)} · AOD {aod.toFixed(2)} · Th{month}
         </span>
       </div>

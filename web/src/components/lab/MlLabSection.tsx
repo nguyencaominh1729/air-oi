@@ -281,7 +281,7 @@ export function MlLabSection({
   return (
     <section
       id="section-rf-model"
-      className="glass-panel scroll-mt-24 rounded-[28px] p-5 sm:p-6"
+      className="glass-panel min-w-0 scroll-mt-24 overflow-hidden rounded-[28px] p-4 sm:p-6"
     >
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -295,7 +295,10 @@ export function MlLabSection({
           <h2 className="mt-1 text-xl font-extrabold text-white sm:text-2xl">
             Phòng thí nghiệm Học máy &amp; Giả lập Kịch bản What-If 3D
           </h2>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-neutral-400">
+          <p className="mt-1 text-xs leading-relaxed text-neutral-400 sm:hidden">
+            Giả lập 3D kịch bản không khí và so sánh độ chính xác Random Forest (R² = 0,84).
+          </p>
+          <p className="mt-1 hidden max-w-3xl text-xs leading-relaxed text-neutral-400 sm:block">
             Chia tập theo thời gian (split{' '}
             <span className="font-mono font-semibold text-neutral-200">
               {bundle.ml.split_date}
@@ -338,37 +341,39 @@ export function MlLabSection({
       </div>
 
       {/* Sub-view Switcher: Keep ML Lab ultra-clean by focusing on 3D What-If OR Benchmark/Backtest */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-white/[0.08] py-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-[#0B0D0F]/70 p-1">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-white/[0.08] py-3 sm:mt-5">
+        <div className="grid w-full grid-cols-2 items-center gap-1 rounded-2xl border border-white/[0.09] bg-[#0B0D0F]/70 p-1 sm:inline-flex sm:w-auto sm:rounded-full">
           <button
             type="button"
             onClick={() => setMlSubView('simulator')}
             aria-pressed={mlSubView === 'simulator'}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+            className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:min-h-0 sm:rounded-full sm:px-3.5 sm:text-xs ${
               mlSubView === 'simulator'
                 ? 'bg-[#7EE0A3] text-[#0B0D0F]'
                 : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
-            <Box className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Giả lập What-If 3D &amp; Explainer</span>
+            <Box className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate sm:hidden">Giả lập 3D</span>
+            <span className="hidden sm:inline">Giả lập What-If 3D &amp; Explainer</span>
           </button>
           <button
             type="button"
             onClick={() => setMlSubView('benchmark')}
             aria-pressed={mlSubView === 'benchmark'}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${
+            className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] sm:min-h-0 sm:rounded-full sm:px-3.5 sm:text-xs ${
               mlSubView === 'benchmark'
                 ? 'bg-[#38BDF8] text-[#0B0D0F]'
                 : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
             }`}
           >
-            <BarChart2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Benchmark &amp; Backtest 60 ngày</span>
+            <BarChart2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate sm:hidden">Benchmark 60n</span>
+            <span className="hidden sm:inline">Benchmark &amp; Backtest 60 ngày</span>
           </button>
         </div>
 
-        <span className="font-mono text-[11px] text-neutral-400">
+        <span className="hidden font-mono text-[11px] text-neutral-400 md:inline">
           Best Model: Random Forest (R² = 0,84 · MAE = 10,83)
         </span>
       </div>
@@ -512,7 +517,7 @@ export function MlLabSection({
               return (
                 <div
                   key={fi.feature}
-                  className="grid grid-cols-[136px_1fr_54px] items-center gap-2.5 text-xs"
+                  className="grid grid-cols-[106px_1fr_48px] items-center gap-2 text-xs sm:grid-cols-[136px_1fr_54px] sm:gap-2.5"
                 >
                   <span
                     className={`truncate ${
@@ -615,7 +620,16 @@ export function MlLabSection({
           </div>
         </div>
 
-        <div className="mt-3 w-full overflow-x-auto">
+        <div className="mt-2.5 flex items-center justify-between font-mono text-[10px] text-slate-400 sm:hidden">
+          <span>So sánh Thực tế vs RF</span>
+          <span>Vuốt ngang ↔</span>
+        </div>
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Biểu đồ kiểm chứng 60 ngày cuối tập Test"
+          className="mt-1.5 w-full overflow-x-auto sm:mt-3"
+        >
           <svg
             viewBox={`0 0 ${btW} ${btH}`}
             className="h-auto min-w-[600px] w-full select-none"
@@ -778,7 +792,7 @@ export function MlLabSection({
 
       {/* SUB-VIEW A: Interactive 3D Diorama + What-If Simulator + Linear Diverging Explainer */}
       {mlSubView === 'simulator' && (
-      <div className="tab-panel-enter mt-5">
+      <div className="tab-panel-enter mt-5 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 font-mono text-xs text-[#7EE0A3]">
@@ -829,8 +843,12 @@ export function MlLabSection({
           </div>
         </div>
 
-        {/* 3 Grounded Scenario Preset Buttons */}
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        {/* 3 Grounded Scenario Preset Buttons (Horizontal Snap Strip on Phone, 3-col Grid on Tablet+) */}
+        <div className="mt-3.5 flex items-center justify-between font-mono text-[10px] text-neutral-400 md:hidden">
+          <span>3 Kịch bản mẫu</span>
+          <span>Vuốt ngang →</span>
+        </div>
+        <div className="snap-strip mt-1.5 flex gap-2.5 pb-1 md:mt-4 md:grid md:grid-cols-3 md:gap-3 md:overflow-visible md:pb-0">
           {presets.map((preset) => {
             const brand = CITY_BRAND_COLORS[preset.city];
             const isActive = activePresetId === preset.id;
@@ -840,7 +858,7 @@ export function MlLabSection({
                 type="button"
                 onClick={() => handleApplyPreset(preset.id)}
                 aria-pressed={isActive}
-                className={`cursor-pointer rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                className={`w-[80vw] max-w-[290px] shrink-0 snap-start cursor-pointer rounded-2xl border p-3.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-sky-400 md:w-auto md:max-w-none ${
                   isActive
                     ? 'border-sky-400/70 bg-slate-900/95 ring-1 ring-sky-400/40'
                     : 'border-slate-800/90 bg-slate-950/65 hover:border-slate-600'
@@ -873,8 +891,8 @@ export function MlLabSection({
         </div>
 
         {/* Sliders + LIVE 3D Diorama + Forecast Card + Diverging Linear Contributions */}
-        <div className="mt-4 grid items-start gap-5 lg:grid-cols-12">
-          <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4 lg:col-span-5">
+        <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          <div className="order-last min-w-0 flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4 lg:order-first lg:col-span-5">
             <div className="mb-3 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-slate-200">
                 <Sliders className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
@@ -929,8 +947,8 @@ export function MlLabSection({
             </div>
           </div>
 
-          {/* Right: LIVE Three.js Atmospheric Diorama + Forecast Card + Diverging Linear Contributions */}
-          <div className="flex flex-col gap-4 lg:col-span-7">
+          {/* Right (First on Mobile/Tablet): LIVE Three.js Atmospheric Diorama + Forecast Card + Diverging Linear Contributions */}
+          <div className="order-first min-w-0 flex flex-col gap-4 lg:order-last lg:col-span-7">
             <Suspense
               fallback={
                 <div className="flex h-[300px] items-center justify-center gap-2 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/85 text-xs text-neutral-400">
@@ -1047,7 +1065,7 @@ export function MlLabSection({
                   return (
                     <div
                       key={c.feature}
-                      className="grid grid-cols-[124px_1fr_58px] items-center gap-2.5 text-xs"
+                      className="grid grid-cols-[100px_1fr_50px] items-center gap-2 text-xs sm:grid-cols-[124px_1fr_58px] sm:gap-2.5"
                     >
                       <span className="truncate text-slate-200">
                         {FEATURE_LABELS_VI[c.feature] ?? c.feature}

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Flame,
   Orbit,
@@ -170,6 +172,7 @@ export function Stage3DScene({
   const [webglError, setWebglError] = useState(false);
   const [cameraNonce, setCameraNonce] = useState(0);
   const [chapterAnnouncement, setChapterAnnouncement] = useState('');
+  const [mobileInfoExpanded, setMobileInfoExpanded] = useState(false);
 
   // Sync external chapter jumps (e.g. from Data Lab or Command Palette)
   useEffect(() => {
@@ -423,7 +426,9 @@ export function Stage3DScene({
 
     const width = container.clientWidth || 1024;
     const height = container.clientHeight || 620;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.5 : 2),
+    );
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.18;
@@ -1119,23 +1124,45 @@ export function Stage3DScene({
           tempVec.project(camera);
           const visible = tempVec.z < 1 && tempVec.z > -1;
           if (visible) {
+            const isMobileStage = viewW < 640;
+            const isShortStage = viewH < 460;
             const isCompactStage = viewW < 1480;
             const pinShiftX =
               id === 'Hanoi'
-                ? isCompactStage
-                  ? -54
-                  : -48
-                : id === 'Haiphong'
-                  ? isCompactStage
-                    ? 34
-                    : 48
+                ? isMobileStage
+                  ? -28
                   : isCompactStage
-                    ? 16
-                    : 8;
+                    ? -54
+                    : -48
+                : id === 'Haiphong'
+                  ? isMobileStage
+                    ? 26
+                    : isCompactStage
+                      ? 34
+                      : 48
+                  : isMobileStage
+                    ? 6
+                    : isCompactStage
+                      ? 16
+                      : 8;
             const pinShiftY =
-              id === 'Hanoi' ? -22 : id === 'Haiphong' ? 12 : 0;
-            const x = (tempVec.x * 0.5 + 0.5) * viewW + pinShiftX;
-            const y = (-tempVec.y * 0.5 + 0.5) * viewH + pinShiftY;
+              id === 'Hanoi'
+                ? isMobileStage || isShortStage
+                  ? -14
+                  : -22
+                : id === 'Haiphong'
+                  ? isMobileStage || isShortStage
+                    ? 8
+                    : 12
+                  : 0;
+            const rawX = (tempVec.x * 0.5 + 0.5) * viewW + pinShiftX;
+            const rawY = (-tempVec.y * 0.5 + 0.5) * viewH + pinShiftY;
+            const padX = isMobileStage ? 84 : 92;
+            const padTop = isShortStage ? 58 : isMobileStage ? 84 : 70;
+            const padBottom = isShortStage ? 64 : isMobileStage ? 128 : 88;
+            const safeMaxY = Math.max(padTop, viewH - padBottom);
+            const x = Math.max(padX, Math.min(viewW - padX, rawX));
+            const y = Math.max(padTop, Math.min(safeMaxY, rawY));
             el.style.opacity = '1';
             el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
           } else {
@@ -1417,23 +1444,23 @@ export function Stage3DScene({
                 willChange: 'transform',
                 boxShadow: `0 0 26px -8px ${pinGlow}`,
               }}
-              className={`pointer-events-auto absolute top-0 left-0 cursor-pointer rounded-xl border px-2.5 py-1.5 text-left backdrop-blur-md transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-sky-400 2xl:px-3 2xl:py-2 ${
+              className={`pointer-events-auto absolute top-0 left-0 cursor-pointer rounded-xl border px-2 py-1 text-left backdrop-blur-md transition-colors hover:border-slate-300 focus-visible:outline-2 focus-visible:outline-sky-400 sm:px-2.5 sm:py-1.5 2xl:px-3 2xl:py-2 ${
                 snap.focused
                   ? 'border-slate-500/80 bg-slate-950/88'
                   : 'border-slate-800/80 bg-slate-950/75'
               }`}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: snap.accentHex }}
                   aria-hidden="true"
                 />
-                <span className="text-xs font-bold tracking-tight text-slate-50">
+                <span className="text-[11px] font-bold tracking-tight text-slate-50 sm:text-xs">
                   {snap.nameVi}
                 </span>
                 <span
-                  className="rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums"
+                  className="rounded border px-1.5 py-0.5 font-mono text-[9px] font-bold tabular-nums sm:text-[10px]"
                   style={{
                     color: snap.accentHex,
                     borderColor: `${snap.accentHex}66`,
@@ -1443,7 +1470,7 @@ export function Stage3DScene({
                   {snap.pinMetricLabel}
                 </span>
               </div>
-              <div className="mt-1 font-mono text-[10px] text-slate-300">
+              <div className="mt-1 hidden font-mono text-[10px] text-slate-300 sm:block short-landscape:hidden">
                 {snap.pinSubLabel}
               </div>
             </button>
@@ -1451,8 +1478,185 @@ export function Stage3DScene({
         })}
       </div>
 
-      {/* Top HUD Overlay: Left Narrative / Timelapse Card + Right 360° Controls & Timelapse Dock */}
-      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-start justify-between gap-2.5 2xl:top-5 2xl:right-6 2xl:left-6 2xl:gap-3">
+      {/* Mobile & Landscape-Phone Zen Top Row (< md OR short-landscape): Keeps 75%+ of the 3D viewport open */}
+      <div className="pointer-events-none absolute top-2 right-2.5 left-2.5 z-10 flex items-start justify-between gap-2 md:hidden short-landscape:flex">
+        <div className="glass-panel pointer-events-auto w-full rounded-2xl px-3 py-1.5 sm:py-2 short-landscape:w-auto short-landscape:max-w-[360px]">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold">
+                {timelapseMode && activeTimelapseFrame ? (
+                  <span className="rounded bg-[#7EE0A3]/15 px-1.5 py-0.5 text-[#7EE0A3]">
+                    TL {safeTimelapseIdx + 1}/{timelapseFrames.length}
+                  </span>
+                ) : (
+                  <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-sky-200">
+                    CHƯƠNG {activeChapter.chapterCode}
+                  </span>
+                )}
+                <span
+                  className="font-extrabold tabular-nums"
+                  style={{
+                    color:
+                      timelapseMode && activeTimelapseFrame
+                        ? activeVisualState.accentHex
+                        : activeChapter.heroAccentHex,
+                  }}
+                >
+                  {timelapseMode && activeTimelapseFrame
+                    ? `AQI ${formatViNumber(activeTimelapseFrame.dominantAqi, 1)}`
+                    : activeChapter.heroValue}
+                </span>
+              </div>
+              <p className="mt-0.5 truncate text-xs font-bold text-white">
+                {timelapseMode && activeTimelapseFrame
+                  ? `${activeTimelapseFrame.monthLabelVi} · ${CITY_BRAND_COLORS[activeTimelapseFrame.dominantCity].nameVi}`
+                  : activeChapter.title}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setMobileInfoExpanded((v) => !v)}
+              aria-expanded={mobileInfoExpanded}
+              className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-white/[0.12] bg-[#0B0D0F]/80 px-2.5 py-1 text-[11px] font-semibold text-neutral-200"
+            >
+              <span>{mobileInfoExpanded ? 'Thu gọn' : 'Chi tiết'}</span>
+              {mobileInfoExpanded ? (
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+
+          {mobileInfoExpanded && (
+            <div className="mt-2 border-t border-white/[0.08] pt-2">
+              {timelapseMode && activeTimelapseFrame ? (
+                <>
+                  {activeTimelapseFrame.eventHighlight && (
+                    <p className="mb-2 text-[11px] leading-relaxed text-amber-200/90">
+                      {activeTimelapseFrame.eventHighlight}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {CITY_IDS.map((id) => {
+                      const snap = activeTimelapseFrame.snapshots[id];
+                      return (
+                        <button
+                          key={`mob-tl-${id}`}
+                          type="button"
+                          onClick={() => {
+                            handleCityPinClick(id);
+                            setMobileInfoExpanded(false);
+                          }}
+                          className="cursor-pointer rounded-xl border border-white/[0.08] bg-[#0B0D0F]/70 px-2 py-1.5 text-left"
+                        >
+                          <div className="truncate text-[10px] text-slate-400">
+                            {snap.nameVi}
+                          </div>
+                          <div
+                            className="mt-0.5 font-mono text-[11px] font-bold tabular-nums"
+                            style={{ color: snap.accentHex }}
+                          >
+                            {formatViNumber(snap.aqi, 1)}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-[11px] leading-relaxed text-slate-300">
+                    {activeChapter.summary}
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {activeChapter.stats.map((stat) => (
+                      <div
+                        key={`mob-st-${stat.label}`}
+                        className="rounded-xl border border-slate-800/80 bg-slate-950/70 px-2 py-1.5"
+                      >
+                        <div className="truncate text-[9px] text-slate-400">
+                          {stat.label}
+                        </div>
+                        <div
+                          className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums ${getStatToneClass(stat.tone)}`}
+                        >
+                          {stat.value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Landscape-Phone-Only Top-Right Action Pill (keeps bottom completely open for panorama) */}
+        <div className="glass-panel pointer-events-auto hidden shrink-0 items-center gap-1 rounded-full p-1 short-landscape:flex">
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            aria-pressed={autoRotate}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+              autoRotate
+                ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/20 text-[#7EE0A3]'
+                : 'border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200'
+            }`}
+          >
+            <Orbit
+              className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin' : ''}`}
+              style={autoRotate ? { animationDuration: '6s' } : undefined}
+              aria-hidden="true"
+            />
+            <span>360°</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.(0.72)}
+            aria-label="Phóng to 3D"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.(1.35)}
+            aria-label="Thu nhỏ 3D"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetCamera}
+            aria-label="Đặt lại góc camera"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleTimelapsePlayback}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+              timelapseMode
+                ? 'border-[#7EE0A3]/60 bg-[#7EE0A3] text-[#0B0D0F]'
+                : 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-sky-200'
+            }`}
+          >
+            {timelapseMode && timelapsePlaying ? (
+              <Pause className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Clock className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>Time-Lapse</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Tablet & Desktop Top HUD Overlay (md+, hidden on short landscape phones): Left Narrative Card + Right 360° Controls & Timelapse Dock */}
+      <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 hidden items-start justify-between gap-2.5 md:flex short-landscape:hidden 2xl:top-5 2xl:right-6 2xl:left-6 2xl:gap-3">
         {/* Top-Left: Chapter Narrative OR Live 43-Month Timelapse Summary Card */}
         <article
           aria-label={
@@ -1460,7 +1664,7 @@ export function Stage3DScene({
               ? `Time-Lapse 3D ${activeTimelapseFrame.monthLabelVi}`
               : `Chương ${activeChapter.index + 1}: ${activeChapter.title}`
           }
-          className="glass-panel pointer-events-auto w-full max-w-[388px] rounded-2xl p-3 sm:p-3.5 2xl:max-w-[444px] 2xl:p-5"
+          className="glass-panel pointer-events-auto w-full md:max-w-[268px] rounded-2xl p-3 lg:max-w-[320px] lg:p-3.5 xl:max-w-[388px] 2xl:max-w-[444px] 2xl:p-5"
         >
           {timelapseMode && activeTimelapseFrame ? (
             <>
@@ -1507,12 +1711,12 @@ export function Stage3DScene({
               </div>
 
               {activeTimelapseFrame.eventHighlight && (
-                <p className="mt-2 hidden text-[11px] leading-relaxed text-amber-200/90 sm:block 2xl:mt-2.5 2xl:text-xs">
+                <p className="mt-2 hidden text-[11px] leading-relaxed text-amber-200/90 lg:block 2xl:mt-2.5 2xl:text-xs">
                   {activeTimelapseFrame.eventHighlight}
                 </p>
               )}
 
-              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-white/[0.08] pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
+              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-white/[0.08] pt-2.5 lg:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
                 {CITY_IDS.map((id) => {
                   const snap = activeTimelapseFrame.snapshots[id];
                   return (
@@ -1580,12 +1784,12 @@ export function Stage3DScene({
                 </div>
               </div>
 
-              <p className="mt-2 hidden text-[11px] leading-relaxed text-slate-300 sm:block 2xl:mt-2.5 2xl:text-xs">
+              <p className="mt-2 hidden text-[11px] leading-relaxed text-slate-300 lg:block 2xl:mt-2.5 2xl:text-xs">
                 {activeChapter.summary}
               </p>
 
               {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
-              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
+              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 lg:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
                 {activeChapter.stats.map((stat) => (
                   <div
                     key={stat.label}
@@ -1606,7 +1810,7 @@ export function Stage3DScene({
           )}
 
           {/* Population Scale Legend (8.05M - 2.63M - 14.00M) */}
-          <div className="mt-2.5 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400 sm:flex">
+          <div className="mt-2.5 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400 lg:flex">
             <span className="inline-flex items-center gap-1 font-medium text-slate-300">
               <Users className="h-3 w-3 text-sky-400" aria-hidden="true" />
               Vòng dân số:
@@ -1640,7 +1844,7 @@ export function Stage3DScene({
         {/* Top-Right Stack: 360° Spin + Zoom Controls + 43-Month 3D Time-Lapse Dock */}
         <div className="flex flex-col items-end gap-2.5">
           <div className="glass-panel pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl p-1.5">
-            <span className="hidden items-center gap-1 px-2 font-mono text-[10px] text-slate-400 sm:inline-flex">
+            <span className="hidden items-center gap-1 px-2 font-mono text-[10px] text-slate-400 lg:inline-flex">
               <Wind className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
               {formatViNumber(
                 TOTAL_POLLUTION_PARTICLES + NEAR_FIELD_DUST_COUNT,
@@ -1697,32 +1901,14 @@ export function Stage3DScene({
               className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#0B0D0F]/85 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Đặt lại góc</span>
-            </button>
-
-            {/* Compact mobile Time-Lapse toggle button */}
-            <button
-              type="button"
-              onClick={toggleTimelapsePlayback}
-              className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold md:hidden ${
-                timelapseMode && timelapsePlaying
-                  ? 'border-[#7EE0A3]/60 bg-[#7EE0A3] text-[#0B0D0F]'
-                  : 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-sky-200'
-              }`}
-            >
-              {timelapseMode && timelapsePlaying ? (
-                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Play className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              <span>Time-Lapse</span>
+              <span className="hidden lg:inline">Đặt lại góc</span>
             </button>
           </div>
 
-          {/* 3D Time-Lapse 2022–2026 Control Card (replaces deleted AQI Sonification!) */}
+          {/* 3D Time-Lapse 2022–2026 Control Card (narrowed on Tablet md & lg, full on xl+) */}
           <section
             aria-label="Trình phát Time-Lapse 3D 43 tháng (2022–2026)"
-            className="glass-panel pointer-events-auto hidden w-[328px] rounded-2xl p-3.5 md:block 2xl:w-[356px]"
+            className="glass-panel pointer-events-auto hidden w-[264px] rounded-2xl p-3 md:block lg:w-[296px] lg:p-3.5 xl:w-[328px] 2xl:w-[356px]"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1862,12 +2048,156 @@ export function Stage3DScene({
         </div>
       </div>
 
-      {/* Bottom Dock: 5-Chapter Storytelling Toolbar (ArrowLeft / ArrowRight + Click) */}
-      <div className="pointer-events-none absolute right-3 bottom-2.5 left-3 z-10 flex flex-col items-center gap-1.5 2xl:right-6 2xl:bottom-5 2xl:left-6 2xl:gap-2">
+      {/* Bottom Dock: Mobile Thumb-Zone Controls + Mobile Time-Lapse Strip + 5-Chapter Toolbar */}
+      <div className="pointer-events-none absolute right-2.5 bottom-2 left-2.5 z-10 flex flex-col items-center gap-1.5 sm:right-3 sm:bottom-2.5 sm:left-3 2xl:right-6 2xl:bottom-5 2xl:left-6 2xl:gap-2">
+        {/* Mobile Portrait & Landscape-Phone 43-Month Time-Lapse Scrubber Strip (compact 1-row on short-landscape) */}
+        {timelapseMode && activeTimelapseFrame && (
+          <div className="glass-panel pointer-events-auto w-full max-w-md rounded-2xl px-3 py-2 md:hidden short-landscape:flex short-landscape:max-w-2xl short-landscape:items-center short-landscape:gap-2.5 short-landscape:py-1.5">
+            <div className="flex items-center justify-between gap-2 short-landscape:shrink-0">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleTimelapsePlayback}
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-[11px] font-extrabold short-landscape:h-7 ${
+                    timelapsePlaying
+                      ? 'bg-[#F59E5B] text-[#0B0D0F]'
+                      : 'bg-[#7EE0A3] text-[#0B0D0F]'
+                  }`}
+                >
+                  {timelapsePlaying ? (
+                    <Pause className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <Play className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  <span>{timelapsePlaying ? 'Dừng' : 'Phát'}</span>
+                </button>
+                <span className="whitespace-nowrap font-mono text-[11px] font-bold text-white tabular-nums">
+                  {activeTimelapseFrame.monthLabelVi}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1 short-landscape:hidden">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTimelapseSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))
+                  }
+                  className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-white/[0.12] bg-[#0B0D0F]/80 px-2 font-mono text-[10px] font-bold text-[#38BDF8]"
+                >
+                  {timelapseSpeed}×
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectChapter(chapterId)}
+                  className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-white/[0.12] bg-white/[0.06] px-2 text-[10px] font-semibold text-neutral-300"
+                >
+                  5 Chương
+                </button>
+              </div>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, timelapseFrames.length - 1)}
+              step={1}
+              value={safeTimelapseIdx}
+              aria-label="Thanh tua Time-Lapse 3D trên điện thoại"
+              onChange={(event) => {
+                setTimelapseMode(true);
+                setTimelapseIdx(Number(event.target.value));
+              }}
+              className="air-slider mt-2 w-full cursor-pointer short-landscape:mt-0 short-landscape:flex-1"
+            />
+            <div className="hidden shrink-0 items-center gap-1 short-landscape:flex">
+              <button
+                type="button"
+                onClick={() =>
+                  setTimelapseSpeed((s) => (s === 1 ? 2 : s === 2 ? 4 : 1))
+                }
+                className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-white/[0.12] bg-[#0B0D0F]/80 px-2 font-mono text-[10px] font-bold text-[#38BDF8]"
+              >
+                {timelapseSpeed}×
+              </button>
+              <button
+                type="button"
+                onClick={() => selectChapter(chapterId)}
+                className="inline-flex h-7 cursor-pointer items-center rounded-lg border border-white/[0.12] bg-white/[0.06] px-2 text-[10px] font-semibold text-neutral-300"
+              >
+                5 Chương
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile-Portrait-Only Thumb-Zone 3D Action Pill (hidden on short-landscape since it sits top-right) */}
+        <div className="glass-panel pointer-events-auto flex items-center gap-1 rounded-full p-1 md:hidden short-landscape:hidden">
+          <button
+            type="button"
+            onClick={() => setAutoRotate((v) => !v)}
+            aria-pressed={autoRotate}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+              autoRotate
+                ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/20 text-[#7EE0A3]'
+                : 'border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200'
+            }`}
+          >
+            <Orbit
+              className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin' : ''}`}
+              style={autoRotate ? { animationDuration: '6s' } : undefined}
+              aria-hidden="true"
+            />
+            <span>360°</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.(0.72)}
+            aria-label="Phóng to 3D"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomActionRef.current?.(1.35)}
+            aria-label="Thu nhỏ 3D"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={handleResetCamera}
+            aria-label="Đặt lại góc camera"
+            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-200"
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleTimelapsePlayback}
+            className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+              timelapseMode
+                ? 'border-[#7EE0A3]/60 bg-[#7EE0A3] text-[#0B0D0F]'
+                : 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-sky-200'
+            }`}
+          >
+            {timelapseMode && timelapsePlaying ? (
+              <Pause className="h-3 w-3" aria-hidden="true" />
+            ) : (
+              <Clock className="h-3 w-3" aria-hidden="true" />
+            )}
+            <span>Time-Lapse</span>
+          </button>
+        </div>
+
         <div
           role="toolbar"
           aria-label="Thanh chuyển 5 chương dẫn chuyện 3D"
-          className="glass-panel pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 rounded-2xl p-1.5"
+          className={`glass-panel pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 rounded-2xl p-1.5 short-landscape:p-1 ${
+            timelapseMode ? 'short-landscape:hidden' : ''
+          }`}
         >
           <button
             type="button"
@@ -1922,7 +2252,7 @@ export function Stage3DScene({
           </button>
         </div>
 
-        <p className="hidden font-mono text-[11px] text-slate-400/90 sm:block">
+        <p className="hidden font-mono text-[11px] text-slate-400/90 lg:block short-landscape:hidden">
           Phím ← / → chuyển chương hoặc tháng · Phím T bật/tắt Time-Lapse · Phím
           G mở Air Ninja (Chém bụi mịn) · Cuộn chuột zoom cận cảnh bụi 3D
         </p>

@@ -379,8 +379,11 @@ export function NumpyAnalyticsSection({ bundle }: NumpyAnalyticsSectionProps) {
             />
             <span className="text-[#38BDF8]">+1,0 (Thuận)</span>
           </div>
-          <span className="text-slate-400">
+          <span className="hidden text-slate-400 sm:inline">
             Di chuột hoặc chạm vào ô để chiếu hàng/cột và đọc hệ số Pearson r
+          </span>
+          <span className="font-mono text-[10px] text-slate-400 sm:hidden">
+            Chạm ô &amp; vuốt ngang 11×11 ↔
           </span>
         </div>
 

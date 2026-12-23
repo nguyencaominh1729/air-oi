@@ -61,51 +61,60 @@ export function StageShowcase({
   return (
     <div className="relative flex min-h-0 flex-1 w-full flex-col">
       {/* Dedicated slim Stage sub-bar (3D Storytelling · Webcam AR & DCP · Air Ninja) */}
-      <div className="z-30 border-b border-white/[0.08] bg-[#0B0D0F]/92 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6 lg:px-8">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] p-1">
+      <div
+        style={{
+          paddingLeft: 'env(safe-area-inset-left, 0px)',
+          paddingRight: 'env(safe-area-inset-right, 0px)',
+        }}
+        className="z-30 border-b border-white/[0.08] bg-[#0B0D0F]/92 backdrop-blur-xl"
+      >
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-2.5 py-1.5 sm:px-6 sm:py-2 lg:px-8 short-landscape:py-1">
+          <div className="grid w-full grid-cols-3 items-center gap-1 rounded-full border border-white/[0.09] bg-white/[0.04] p-1 sm:inline-flex sm:w-auto">
             <button
               type="button"
               onClick={() => onSelectScene('storytelling')}
               aria-pressed={scene === 'storytelling'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
+              className={`inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 sm:min-h-0 sm:px-3.5 sm:text-xs short-landscape:min-h-[28px] short-landscape:py-0.5 ${
                 scene === 'storytelling'
                   ? 'bg-[#38BDF8] text-[#0B0D0F]'
                   : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
-              <Box className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>3D Storytelling</span>
+              <Box className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate sm:hidden">3D Map</span>
+              <span className="hidden sm:inline">3D Storytelling</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSelectScene('ar-dcp')}
               aria-pressed={scene === 'ar-dcp'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+              className={`inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 sm:min-h-0 sm:px-3.5 sm:text-xs short-landscape:min-h-[28px] short-landscape:py-0.5 ${
                 scene === 'ar-dcp'
                   ? 'bg-cyan-300 text-[#0B0D0F]'
                   : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
-              <ScanFace className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Webcam AR &amp; DCP Sky</span>
+              <ScanFace className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate sm:hidden">Webcam AR</span>
+              <span className="hidden sm:inline">Webcam AR &amp; DCP Sky</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSelectScene('air-ninja')}
               aria-pressed={scene === 'air-ninja'}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+              className={`inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:min-h-0 sm:px-3.5 sm:text-xs short-landscape:min-h-[28px] short-landscape:py-0.5 ${
                 scene === 'air-ninja'
                   ? 'bg-[#7EE0A3] text-[#0B0D0F]'
                   : 'text-neutral-300 hover:bg-white/[0.07] hover:text-white'
               }`}
             >
-              <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Air Ninja (Chém bụi mịn)</span>
+              <Swords className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate sm:hidden">Air Ninja</span>
+              <span className="hidden sm:inline">Air Ninja (Chém bụi mịn)</span>
               <kbd
-                className={`hidden rounded px-1 py-0.5 font-mono text-[10px] sm:inline ${
+                className={`hidden rounded px-1 py-0.5 font-mono text-[10px] lg:inline ${
                   scene === 'air-ninja'
                     ? 'bg-[#0B0D0F]/15 text-[#0B0D0F]'
                     : 'border border-white/15 bg-[#0B0D0F]/60 text-neutral-400'

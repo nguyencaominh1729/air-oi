@@ -129,7 +129,9 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
     }
 
     const motionScale = prefersReducedMotion() ? 0.68 : 1.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.5 : 1.75),
+    );
     const width = container.clientWidth || 900;
     const height = container.clientHeight || 420;
     renderer.setSize(width, height);
@@ -635,10 +637,11 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
           <button
             type="button"
             onClick={() => resetCamRef.current?.()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-semibold text-neutral-200 hover:bg-white/[0.11] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+            aria-label="Đặt lại góc nhìn gốc"
+            className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-neutral-200 hover:bg-white/[0.11] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:h-auto sm:px-3"
           >
             <RotateCcw className="h-3 w-3 text-neutral-300" aria-hidden="true" />
-            <span>Góc nhìn gốc</span>
+            <span className="hidden sm:inline">Góc nhìn gốc</span>
           </button>
         </div>
       </div>
@@ -646,27 +649,27 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
       {/* 3D Canvas */}
       <div className="relative mt-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/90">
         {webglFailed ? (
-          <div className="flex h-[340px] items-center justify-center p-6 text-center text-sm text-neutral-400">
+          <div className="flex h-[280px] items-center justify-center p-6 text-center text-sm text-neutral-400 sm:h-[340px]">
             WebGL không khả dụng — vui lòng dùng biểu đồ Scatter 2D ở ngay bên dưới.
           </div>
         ) : (
           <div
             ref={containerRef}
-            className="h-[360px] w-full cursor-grab active:cursor-grabbing sm:h-[420px]"
+            className="h-[290px] w-full cursor-grab active:cursor-grabbing sm:h-[380px] lg:h-[420px] short-landscape:h-[240px]"
             role="img"
             aria-label="Đám mây điểm 3D Three.js biểu diễn 3.882 ngày quan trắc theo PM2.5, US AQI và NO2/PM10"
           />
         )}
 
         {/* Peak 19/05/2023 Pin HUD */}
-        <div className="pointer-events-none absolute left-3.5 top-3.5 rounded-2xl border border-[#FB923C]/35 bg-[#0B0D0F]/84 px-3.5 py-2 backdrop-blur-md">
-          <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#FB923C]">
-            Đỉnh cực đại toàn tập dữ liệu
+        <div className="pointer-events-none absolute left-2.5 top-2.5 rounded-2xl border border-[#FB923C]/35 bg-[#0B0D0F]/84 px-3 py-1.5 backdrop-blur-md sm:left-3.5 sm:top-3.5 sm:px-3.5 sm:py-2">
+          <p className="font-mono text-[9px] font-bold uppercase tracking-wider text-[#FB923C] sm:text-[10px]">
+            Đỉnh cực đại 2022–2026
           </p>
-          <p className="mt-0.5 font-mono text-xs font-bold text-white">
+          <p className="mt-0.5 font-mono text-[11px] font-bold text-white sm:text-xs">
             Hải Phòng · {peakRecord.d} · AQI {peakRecord.aqi.toFixed(1)}
           </p>
-          <p className="font-mono text-[10px] text-neutral-400">
+          <p className="hidden font-mono text-[10px] text-neutral-400 sm:block">
             PM2.5: {peakRecord.pm25.toFixed(1)} · PM10: {peakRecord.pm10.toFixed(1)} µg/m³
           </p>
         </div>
@@ -697,8 +700,8 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
         )}
 
         {/* Bottom Axis Legend */}
-        <div className="pointer-events-none absolute bottom-3 left-3.5 right-3.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#0B0D0F]/82 px-3 py-1 font-mono text-[10px] text-neutral-300 backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-end gap-2 sm:bottom-3 sm:left-3.5 sm:right-3.5 sm:justify-between">
+          <div className="hidden items-center gap-2 rounded-full border border-white/[0.08] bg-[#0B0D0F]/82 px-3 py-1 font-mono text-[10px] text-neutral-300 backdrop-blur-md sm:inline-flex">
             <Compass className="h-3 w-3 text-[#38BDF8]" aria-hidden="true" />
             <span>
               X: PM2.5 · Y: US AQI (mặt phẳng đỏ = 150) · Z: {zAxis.toUpperCase()}

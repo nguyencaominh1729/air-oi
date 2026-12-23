@@ -353,7 +353,16 @@ export function TimeSeriesExplorer({
       </div>
 
       {/* Responsive Interactive SVG Line Chart */}
-      <div className="mt-4 w-full overflow-x-auto">
+      <div className="mt-3 flex items-center justify-between text-[10px] font-mono text-slate-400 sm:hidden">
+        <span>Chạm điểm để xem chi tiết</span>
+        <span>Vuốt ngang biểu đồ ↔</span>
+      </div>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Vùng cuộn biểu đồ chuỗi thời gian 43 tháng"
+        className="mt-1.5 w-full overflow-x-auto sm:mt-4"
+      >
         <svg
           viewBox={`0 0 ${width} ${height}`}
           className="h-auto min-w-[620px] w-full select-none"
@@ -723,7 +732,7 @@ export function TimeSeriesExplorer({
           />
           <div className="mt-1.5 flex items-center justify-between font-mono text-[11px] text-slate-400">
             <span className="text-amber-300">{months[0]}* (T8/2022)</span>
-            <span>2023 · 2024 · 2025 (Đủ 12 tháng)</span>
+            <span className="hidden sm:inline">2023 · 2024 · 2025 (Đủ 12 tháng)</span>
             <span className="text-amber-300">
               {months[months.length - 1]}* (T2/2026)
             </span>
@@ -732,7 +741,7 @@ export function TimeSeriesExplorer({
       </div>
 
       {/* Compact Yearly Average Strip flagging 2022* and 2026* */}
-      <div className="mt-4 grid gap-2.5 sm:grid-cols-5">
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         {sortedYears.map((yrStr) => {
           const yrNum = Number(yrStr);
           const isIncomplete = incompleteYearSet.has(yrNum);

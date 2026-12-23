@@ -2565,20 +2565,21 @@ export function AirNinjaGame({
       aria-label="Mini-game CV Air Ninja (Chém bụi mịn)"
       className="absolute inset-0 z-20 flex flex-col overflow-hidden bg-slate-950/96 backdrop-blur-xl"
     >
-      {/* Top Game HUD Bar (kept single-row on desktop for maximum arena height) */}
-      <div className="z-20 shrink-0 border-b border-slate-800/90 bg-slate-950/92 px-3 py-2 sm:px-5">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan-400/45 bg-cyan-500/15 text-cyan-300">
-              <Swords className="h-4 w-4" aria-hidden="true" />
+      {/* Top Game HUD Bar (strictly single-row on phone, landscape phone & desktop for maximum arena height) */}
+      <div className="z-20 shrink-0 border-b border-slate-800/90 bg-slate-950/92 px-2.5 py-1.5 sm:px-5 sm:py-2 short-landscape:py-1">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border border-cyan-400/45 bg-cyan-500/15 text-cyan-300 sm:h-8 sm:w-8">
+              <Swords className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-bold tracking-tight text-slate-50">
-                  Air Ninja (Chém bụi mịn)
+              <div className="flex items-center gap-2">
+                <h2 className="truncate text-xs font-bold tracking-tight text-slate-50 sm:text-sm">
+                  Air Ninja
+                  <span className="hidden sm:inline"> (Chém bụi mịn)</span>
                 </h2>
                 <span
-                  className="rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold"
+                  className="hidden rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold sm:inline-block"
                   style={{
                     color: hud.stage.accentHex,
                     borderColor: `${hud.stage.accentHex}55`,
@@ -2594,14 +2595,15 @@ export function AirNinjaGame({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={() => setShowRulesModal((prev) => !prev)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/12 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/22"
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/12 px-2 py-1 text-[11px] font-semibold text-cyan-200 transition-colors hover:bg-cyan-500/22 sm:h-auto sm:gap-1.5 sm:px-2.5 sm:py-1.5"
             >
               <BookOpen className="h-3.5 w-3.5" />
-              <span>Luật chơi</span>
+              <span className="sm:hidden">Luật</span>
+              <span className="hidden sm:inline">Luật chơi</span>
             </button>
 
             <button
@@ -2615,17 +2617,17 @@ export function AirNinjaGame({
                   vision.retryCamera();
                 }
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition-colors hover:border-cyan-400/50 hover:text-white"
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 transition-colors hover:border-cyan-400/50 hover:text-white sm:h-auto sm:gap-1.5 sm:px-2.5 sm:py-1.5"
             >
               {cameraWanted && vision.cameraActive ? (
                 <>
                   <Camera className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>CV Bật</span>
+                  <span className="hidden sm:inline">CV Bật</span>
                 </>
               ) : (
                 <>
                   <CameraOff className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Bật Cam</span>
+                  <span>Cam</span>
                 </>
               )}
             </button>
@@ -2634,7 +2636,7 @@ export function AirNinjaGame({
               type="button"
               onClick={() => setSfxMuted((m) => !m)}
               aria-label={sfxMuted ? 'Bật âm thanh game' : 'Tắt âm thanh game'}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-slate-500"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-semibold text-slate-200 hover:border-slate-500 sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
             >
               {sfxMuted ? (
                 <VolumeX className="h-3.5 w-3.5 text-slate-400" />
@@ -2667,10 +2669,11 @@ export function AirNinjaGame({
                   vision.stopCamera();
                   onClose();
                 }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-slate-500 hover:text-white"
+                aria-label="Đóng Air Ninja"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-slate-700 bg-slate-900 text-[11px] font-semibold text-slate-200 hover:border-slate-500 hover:text-white sm:h-auto sm:w-auto sm:px-2.5 sm:py-1.5"
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Đóng</span>
+                <span className="hidden sm:inline">Đóng</span>
               </button>
             )}
           </div>
@@ -2702,8 +2705,8 @@ export function AirNinjaGame({
 
         {/* Top-Center Live Gameplay HUD */}
         {phase === 'playing' && (
-          <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-col items-center gap-2">
-            <div className="glass-panel flex flex-wrap items-center justify-center gap-3 rounded-2xl px-4 py-2 sm:gap-5">
+          <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-col items-center gap-2 short-landscape:top-1.5 short-landscape:gap-1">
+            <div className="glass-panel flex flex-wrap items-center justify-center gap-3 rounded-2xl px-4 py-2 sm:gap-5 short-landscape:gap-2.5 short-landscape:px-3 short-landscape:py-1">
               {/* Lung HP */}
               <div className="flex items-center gap-2">
                 <HeartPulse
@@ -2851,8 +2854,8 @@ export function AirNinjaGame({
           </div>
         )}
 
-        {/* Bottom-right Compact CV Status Pill */}
-        <div className="pointer-events-none absolute right-3 bottom-3 z-10 flex items-center gap-2 rounded-xl border border-white/12 bg-slate-950/82 px-3 py-1.5 font-mono text-[10px] text-slate-300 backdrop-blur-md sm:right-5 sm:bottom-5">
+        {/* Bottom-right Compact CV Status Pill (hidden on small phones & landscape phones to keep touch arena clean) */}
+        <div className="pointer-events-none absolute right-3 bottom-3 z-10 hidden items-center gap-2 rounded-xl border border-white/12 bg-slate-950/82 px-3 py-1.5 font-mono text-[10px] text-slate-300 backdrop-blur-md sm:right-5 sm:bottom-5 sm:flex short-landscape:hidden">
           <span className={hud.hasFace ? 'text-emerald-300' : 'text-amber-300'}>
             {hud.hasFace ? '● FACE RADAR' : '○ FACE (←/→)'}
           </span>
@@ -2889,11 +2892,11 @@ export function AirNinjaGame({
           </div>
         )}
 
-        {/* START BRIEFING OVERLAY (compact so full rules + CTA fit above the fold at 1280x800) */}
+        {/* START BRIEFING OVERLAY (compact so full rules + CTA fit above the fold at 1280x800 and 844x390) */}
         {phase === 'ready' && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-slate-950/76 p-2.5 backdrop-blur-sm sm:p-3">
-            <div className="glass-panel my-auto max-h-[calc(100%-0.5rem)] w-full max-w-4xl overflow-y-auto rounded-3xl p-3.5 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="absolute inset-0 z-10 flex items-center justify-center overflow-y-auto bg-slate-950/76 p-2.5 backdrop-blur-sm sm:p-3 short-landscape:p-2">
+            <div className="glass-panel my-auto max-h-[calc(100%-0.5rem)] w-full max-w-4xl overflow-y-auto rounded-3xl p-3.5 sm:p-5 short-landscape:rounded-2xl short-landscape:p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 short-landscape:hidden">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/45 bg-cyan-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
                   <Swords className="h-3.5 w-3.5" />
                   MINI-GAME CV 35 GIÂY · AIR NINJA (CHÉM BỤI MỊN)
@@ -2905,12 +2908,12 @@ export function AirNinjaGame({
                 </span>
               </div>
 
-              <h3 className="mt-2 text-lg font-extrabold tracking-tight text-white sm:text-xl">
+              <h3 className="mt-2 text-lg font-extrabold tracking-tight text-white sm:text-xl short-landscape:mt-0 short-landscape:text-base">
                 Air Ninja — Vung Kiếm Chém Bụi Mịn Qua 3 Chặng Dữ Liệu Thật
               </h3>
 
-              {/* 3 Real-Data Stage Cards */}
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+              {/* 3 Real-Data Stage Cards (hidden in short-landscape so Start button sits immediately above the fold) */}
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-3 short-landscape:hidden">
                 {stages.map((st) => (
                   <div
                     key={st.id}
@@ -2937,8 +2940,24 @@ export function AirNinjaGame({
                 ))}
               </div>
 
-              {/* Detailed Object Rules Grid */}
-              <div className="mt-2.5 rounded-2xl border border-slate-800 bg-slate-950/85 p-2.5 sm:p-3">
+              {/* Mobile & Landscape-Phone Compact Quick Guide + Full Detailed Object Rules Grid */}
+              <div className="mt-2.5 rounded-2xl border border-slate-800 bg-slate-950/85 p-3 sm:hidden short-landscape:mt-1.5 short-landscape:block short-landscape:p-2">
+                <p className="text-xs leading-relaxed text-slate-300 short-landscape:text-[11px] short-landscape:leading-snug">
+                  • <strong className="text-emerald-300">Vuốt tay</strong> để chém vỡ bụi mịn PM2.5 &amp; đón giọt mưa hồi HP.<br />
+                  • <strong className="text-orange-300">Tránh chém</strong> bẫy khí NO₂ màu cam (gây nổ mất HP).<br />
+                  • Hạ <strong className="text-fuchsia-300">Boss Hải Phòng 19/05</strong> trong 35 giây để đạt Hạng S!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowRulesModal(true)}
+                  className="mt-2 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-cyan-300 underline decoration-cyan-400/50 underline-offset-4 short-landscape:mt-1"
+                >
+                  <BookOpen className="h-3 w-3" />
+                  <span>Xem bảng ký hiệu &amp; luật chi tiết</span>
+                </button>
+              </div>
+
+              <div className="mt-2.5 hidden rounded-2xl border border-slate-800 bg-slate-950/85 p-2.5 sm:block sm:p-3 short-landscape:hidden">
                 <div className="flex items-center gap-1.5 font-mono text-[10px] font-bold text-cyan-300 uppercase">
                   <BookOpen className="h-3.5 w-3.5" />
                   Luật Chơi &amp; Bảng Ký Hiệu Vật Thể
@@ -3013,8 +3032,8 @@ export function AirNinjaGame({
                 </div>
               </div>
 
-              {/* Dual Controls & Win/Rank Condition */}
-              <div className="mt-2.5 grid gap-2 rounded-2xl border border-slate-800 bg-slate-950/82 p-2.5 sm:grid-cols-2">
+              {/* Dual Controls & Win/Rank Condition (Tablet & Desktop; Mobile & landscape phone use quick guide above) */}
+              <div className="mt-2.5 hidden gap-2 rounded-2xl border border-slate-800 bg-slate-950/82 p-2.5 sm:grid sm:grid-cols-2 short-landscape:hidden">
                 <div className="flex items-start gap-2">
                   <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-300" />
                   <p className="text-[11px] leading-snug text-slate-400">
@@ -3043,17 +3062,17 @@ export function AirNinjaGame({
                 </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 short-landscape:mt-2">
                 <button
                   type="button"
                   onClick={startGame}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-2.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/25 transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-emerald-400 px-6 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/25 transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-cyan-300 sm:w-auto sm:py-2.5 short-landscape:py-2"
                 >
                   <Play className="h-4 w-4 fill-slate-950" />
                   <span>Bắt đầu Air Ninja (35 giây)</span>
                 </button>
 
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-slate-400">
+                <span className="hidden items-center gap-1.5 font-mono text-[10px] text-slate-400 md:inline-flex">
                   <MousePointerClick className="h-3.5 w-3.5 text-cyan-300" />
                   Space / Enter bắt đầu nhanh · Bấm &ldquo;Luật chơi&rdquo; trên HUD để xem lại bất cứ lúc nào
                 </span>

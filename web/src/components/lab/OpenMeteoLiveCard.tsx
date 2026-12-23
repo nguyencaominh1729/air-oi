@@ -170,15 +170,18 @@ export function OpenMeteoLiveCard({
               )}
             </span>
 
-            <span className="rounded-full border border-slate-700/80 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-slate-300">
+            <span className="hidden rounded-full border border-slate-700/80 bg-slate-950/80 px-2.5 py-1 font-mono text-[11px] text-slate-300 sm:inline-flex">
               Tách biệt hoàn toàn dataset lịch sử 2022–2026
             </span>
           </div>
 
-          <h2 className="mt-2 text-xl font-bold text-slate-50 sm:text-2xl">
+          <h2 className="mt-2 text-lg font-bold text-slate-50 sm:text-2xl">
             Dự báo Ngày mai từ Open-Meteo LIVE qua Random Forest
           </h2>
-          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-300">
+          <p className="mt-1 text-xs leading-relaxed text-slate-400 sm:hidden">
+            Đồng bộ thời tiết &amp; không khí 24h mới nhất tại 3 thành phố để dự báo AQI ngày mai.
+          </p>
+          <p className="mt-1 hidden max-w-3xl text-xs leading-relaxed text-slate-300 sm:block">
             Gọi trực tiếp Open-Meteo Air Quality API cho tọa độ 3 thành phố
             (tổng hợp 24h hôm nay &amp; lag-1 hôm qua), nạp vào{' '}
             <code className="font-mono text-[#34D399]">predictRandomForest()</code>{' '}
@@ -191,12 +194,12 @@ export function OpenMeteoLiveCard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => void runLiveForecast()}
             disabled={fetching || rfLoading}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#7EE0A3] px-4 py-2 text-xs font-extrabold text-[#0B0D0F] shadow-md shadow-[#7EE0A3]/20 transition-colors hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
+            className="touch-target inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#7EE0A3] px-4 py-2 text-xs font-extrabold text-[#0B0D0F] shadow-md shadow-[#7EE0A3]/20 transition-colors hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`}

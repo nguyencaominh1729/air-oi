@@ -443,7 +443,7 @@ export function DataLabView({
         />
       </Suspense>
 
-      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-col gap-4 px-3.5 pb-24 pt-4 sm:gap-6 sm:px-6 sm:pt-6 md:pb-8 md:pt-8 lg:px-8 short-landscape:gap-3.5 short-landscape:py-3">
         {/* Screen-reader live region */}
         <div className="sr-only" role="status" aria-live="polite">
           {liveAnnouncement}
@@ -478,11 +478,11 @@ export function DataLabView({
         )}
 
         {/* Editorial Observatory Header (full Hero on Overview, compact Studio Bar on Tabs 2-4) */}
-        <header className="flex flex-col gap-4 pt-1">
+        <header className="flex flex-col gap-3 sm:gap-4 md:pt-1">
           {activeTab === 'overview' && (
-            <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+            <div className="flex flex-col justify-between gap-3 sm:gap-4 lg:flex-row lg:items-end">
               <div className="max-w-3xl">
-                <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#7EE0A3]">
+                <div className="inline-flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-[#7EE0A3] sm:text-[11px] sm:tracking-[0.16em]">
                   <span
                     className={`h-2 w-2 shrink-0 rounded-full ${
                       isLiveApi
@@ -490,7 +490,14 @@ export function DataLabView({
                         : 'bg-amber-400'
                     }`}
                   />
-                  <span>
+                  <span className="sm:hidden">
+                    {liveLoading
+                      ? 'ĐANG ĐỒNG BỘ LIVE...'
+                      : isLiveApi
+                        ? `LIVE · ${liveTimeTag}`
+                        : `OFFLINE · ${liveTimeTag}`}
+                  </span>
+                  <span className="hidden sm:inline">
                     {liveLoading
                       ? 'ĐANG ĐỒNG BỘ OPEN-METEO LIVE...'
                       : isLiveApi
@@ -498,36 +505,67 @@ export function DataLabView({
                         : `CHẾ ĐỘ NGOẠI TUYẾN (${liveTimeTag}) · 3.882 NGÀY DỮ LIỆU`}
                   </span>
                 </div>
-                <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl lg:leading-[1.08]">
+                <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight text-white sm:mt-2 sm:text-4xl lg:text-5xl lg:leading-[1.08] short-landscape:text-2xl">
                   Chất lượng không khí{' '}
                   <span className="bg-gradient-to-r from-[#7EE0A3] via-[#38BDF8] to-[#F59E5B] bg-clip-text text-transparent">
                     ngay lúc này
                   </span>
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-neutral-400 sm:text-base">
+                <p className="mt-2 hidden text-sm leading-relaxed text-neutral-400 sm:block sm:text-base short-landscape:hidden">
                   Cập nhật trực tiếp US AQI, bụi mịn PM2.5 và khuyến nghị sức khỏe tại Hà Nội, Hải Phòng &amp; TP.HCM — tích hợp phân tích 2022–2026 và phòng Lab AI 3D.
                 </p>
               </div>
 
-              {/* Right Quick Actions: Live Refresh + Stage 3D + Air Ninja + Ambient Toggle */}
-              <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
+              {/* Right Quick Actions: Clean single row on mobile, full suite on Tablet & Desktop */}
+              <div className="flex items-center justify-between gap-2 md:justify-start lg:shrink-0 lg:flex-nowrap">
+                {/* Mobile Live vs Historical compact segmented toggle */}
+                <div className="inline-flex items-center gap-0.5 rounded-full border border-white/[0.09] bg-[#121518]/90 p-0.5 md:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setOverviewMode('live')}
+                    aria-pressed={overviewMode === 'live'}
+                    className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      overviewMode === 'live'
+                        ? 'bg-[#7EE0A3] text-[#0B0D0F]'
+                        : 'text-neutral-300'
+                    }`}
+                  >
+                    Ngay lúc này
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverviewMode('historical')}
+                    aria-pressed={overviewMode === 'historical'}
+                    className={`min-h-[34px] cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition-colors ${
+                      overviewMode === 'historical'
+                        ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                        : 'text-neutral-300'
+                    }`}
+                  >
+                    TB 4 năm
+                  </button>
+                </div>
+
                 <button
                   type="button"
                   onClick={onRefreshLive}
                   disabled={liveLoading}
-                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#7EE0A3]/35 bg-[#7EE0A3]/12 px-3.5 py-2 text-xs font-bold text-[#7EE0A3] backdrop-blur-md transition-colors hover:bg-[#7EE0A3]/20 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                  aria-label="Cập nhật dữ liệu Live"
+                  className="touch-target inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#7EE0A3]/35 bg-[#7EE0A3]/12 px-3 py-2 text-xs font-bold text-[#7EE0A3] backdrop-blur-md transition-colors hover:bg-[#7EE0A3]/20 disabled:cursor-wait disabled:opacity-70 focus-visible:outline-2 focus-visible:outline-[#7EE0A3] sm:px-3.5"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 ${liveLoading ? 'animate-spin' : ''}`}
                     aria-hidden="true"
                   />
-                  <span>{liveLoading ? 'Đang cập nhật...' : 'Cập nhật Live'}</span>
+                  <span className="hidden sm:inline">
+                    {liveLoading ? 'Đang cập nhật...' : 'Cập nhật Live'}
+                  </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onOpenStageScene('storytelling', 'overview')}
-                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F4F2EC] px-3.5 py-2 text-xs font-extrabold text-[#141618] shadow-lg shadow-black/40 transition-transform hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3]"
+                  className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-[#F4F2EC] px-3.5 py-2 text-xs font-extrabold text-[#141618] shadow-lg shadow-black/40 transition-transform hover:-translate-y-0.5 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7EE0A3] md:inline-flex"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                   <span>Sân khấu 3D</span>
@@ -538,7 +576,7 @@ export function DataLabView({
                   type="button"
                   onClick={() => onOpenStageScene('air-ninja')}
                   title="Air Ninja (Chém bụi mịn) — Phím G"
-                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-2 text-xs font-semibold text-neutral-200 backdrop-blur-md transition-colors hover:border-[#7EE0A3]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                  className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.12] bg-white/[0.06] px-3 py-2 text-xs font-semibold text-neutral-200 backdrop-blur-md transition-colors hover:border-[#7EE0A3]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3] md:inline-flex"
                 >
                   <Swords className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
                   <span>Air Ninja</span>
@@ -549,7 +587,7 @@ export function DataLabView({
                   onClick={() => setBackdropPaused((p) => !p)}
                   aria-label={backdropPaused ? 'Chạy nền 3D' : 'Dừng nền 3D'}
                   title={backdropPaused ? 'Chạy nền 3D' : 'Dừng nền 3D'}
-                  className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-medium text-neutral-300 backdrop-blur-md transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                  className="hidden cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.1] bg-white/[0.04] px-3 py-2 text-xs font-medium text-neutral-300 backdrop-blur-md transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3] lg:inline-flex"
                 >
                   {backdropPaused ? (
                     <>
@@ -567,8 +605,8 @@ export function DataLabView({
             </div>
           )}
 
-          {/* Single-Row Accessible 4-Tab Studio Bar */}
-          <div className="flex items-center justify-between gap-2 rounded-[22px] border border-white/[0.09] bg-[#121518]/88 p-1.5 backdrop-blur-xl">
+          {/* Single-Row Accessible 4-Tab Studio Bar (Tablet & Desktop; Mobile uses dedicated fixed Bottom Dock) */}
+          <div className="hidden items-center justify-between gap-2 rounded-[22px] border border-white/[0.09] bg-[#121518]/88 p-1.5 backdrop-blur-xl md:flex">
             <div
               role="tablist"
               aria-label="Phân khu Data Lab 3D"
@@ -722,8 +760,8 @@ export function DataLabView({
             aria-labelledby="lab-tab-overview"
             className="tab-panel-enter flex flex-col gap-7"
           >
-            {/* Mobile / Tablet Live vs Historical quick toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-2 xl:hidden">
+            {/* Tablet Live vs Historical quick toggle (hidden on mobile because it's in the header, hidden on xl because it's in the Studio Bar) */}
+            <div className="hidden flex-wrap items-center justify-between gap-2 md:flex xl:hidden">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-neutral-400">
                 <Clock className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
                 <span>{liveTimeTag}</span>
@@ -756,9 +794,61 @@ export function DataLabView({
               </div>
             </div>
 
-            {/* 3 Warm Alabaster Signature City Hero Cards (LIVE-FIRST!) */}
+            {/* 3 Warm Alabaster Signature City Hero Cards (Phone: 3-city quick pills + active card; Tablet & Desktop: 3-column bento) */}
             <section id="section-cities" aria-label="Tình trạng không khí tại 3 đô thị">
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-3 lg:gap-6">
+              {/* Mobile-only 3-City Quick Selector Bar */}
+              <div className="mb-3 grid grid-cols-3 gap-2 md:hidden" role="group" aria-label="Chọn nhanh đô thị">
+                {bundle.cities.map((city) => {
+                  const snap = liveSnapshotMap.get(city.id);
+                  const liveReading = snap?.currentNow;
+                  const useLivePill = overviewMode === 'live' && Boolean(snap);
+                  const pillAqi = useLivePill
+                    ? (liveReading?.us_aqi ?? snap?.features.us_aqi ?? city.aqi_mean)
+                    : city.aqi_mean;
+                  const st = getAqiStyle(pillAqi);
+                  const isSelected = focusedCity === city.id;
+                  const shortCity =
+                    city.id === 'Ho Chi Minh City' ? 'TP.HCM' : city.name_vi;
+
+                  return (
+                    <button
+                      key={`pill-${city.id}`}
+                      type="button"
+                      onClick={() => setFocusedCity(city.id)}
+                      aria-pressed={isSelected}
+                      className={`touch-target flex cursor-pointer flex-col items-start justify-between rounded-2xl border px-3 py-2.5 text-left transition-all ${
+                        isSelected
+                          ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/14 shadow-md shadow-black/30'
+                          : 'border-white/[0.08] bg-[#121518]/80 hover:border-white/20'
+                      }`}
+                    >
+                      <div className="flex w-full items-center justify-between gap-1">
+                        <span
+                          className={`truncate text-[11px] font-bold ${
+                            isSelected ? 'text-white' : 'text-neutral-300'
+                          }`}
+                        >
+                          {shortCity}
+                        </span>
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: st.hex }}
+                        />
+                      </div>
+                      <div className="mt-1 flex items-baseline gap-1">
+                        <span className="font-display text-2xl font-extrabold leading-none text-white tabular-nums">
+                          {pillAqi.toFixed(0)}
+                        </span>
+                        <span className="font-mono text-[9px] text-neutral-400">
+                          AQI
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-3.5 lg:gap-6">
                 {bundle.cities.map((city) => {
                   const brand = CITY_BRAND_COLORS[city.id];
                   const snap = liveSnapshotMap.get(city.id);
@@ -790,8 +880,8 @@ export function DataLabView({
                       type="button"
                       onClick={() => setFocusedCity(city.id)}
                       aria-pressed={isSelected}
-                      className={`hero-city-card scroll-mt-24 flex cursor-pointer flex-col justify-between gap-5 p-6 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7EE0A3] sm:p-7 ${
-                        isSelected ? 'active-card' : ''
+                      className={`hero-city-card scroll-mt-24 cursor-pointer flex-col justify-between gap-4 p-5 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7EE0A3] md:gap-4 md:p-4 lg:p-5 xl:gap-5 xl:p-7 ${
+                        isSelected ? 'active-card flex' : 'hidden md:flex'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -803,8 +893,8 @@ export function DataLabView({
                               aria-hidden="true"
                             />
                             <span>Miền {city.region}</span>
-                            <span>·</span>
-                            <span className="font-mono">
+                            <span className="md:hidden lg:inline">·</span>
+                            <span className="font-mono md:hidden lg:inline">
                               {useLiveCard
                                 ? isLiveApi
                                   ? `LIVE ${liveReading?.hourLabel ?? ''}`
@@ -812,13 +902,13 @@ export function DataLabView({
                                 : formatPopulationMillions(city.population)}
                             </span>
                           </div>
-                          <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-[#141618]">
+                          <h2 className="mt-1 truncate text-2xl font-extrabold tracking-tight text-[#141618] md:text-lg lg:text-2xl">
                             {city.name_vi}
                           </h2>
                         </div>
 
                         <span
-                          className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-extrabold"
+                          className="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-extrabold lg:px-3 lg:text-xs"
                           style={{ backgroundColor: pill.bg, color: pill.fg }}
                         >
                           {st.category === 'Unhealthy for Sensitive Groups'
@@ -827,25 +917,30 @@ export function DataLabView({
                         </span>
                       </div>
 
-                      {/* Giant Condensed Display AQI Number */}
-                      <div className="flex items-end gap-4">
-                        <span className="font-display text-[76px] font-extrabold leading-[0.84] tracking-tight text-[#141618] tabular-nums sm:text-[86px]">
+                      {/* Giant Condensed Display AQI Number (Vertical stack on Tablet md & lg 1024px for crisp zero-wrap alignment; horizontal on Phone & Desktop xl+) */}
+                      <div className="flex items-end gap-3 md:flex-col md:items-start md:gap-2 xl:flex-row xl:items-end xl:gap-4">
+                        <span className="font-display text-[68px] font-extrabold leading-[0.84] tracking-tight text-[#141618] tabular-nums md:text-[58px] lg:text-[66px] xl:text-[84px]">
                           {cardAqi.toFixed(1)}
                         </span>
-                        <div className="pb-1 leading-snug">
-                          <p className="text-xs font-medium text-neutral-500">
+                        <div className="min-w-0 pb-1 leading-snug md:pb-0 xl:pb-1">
+                          <p className="text-[11px] font-medium text-neutral-500 md:hidden xl:block xl:text-xs">
                             {useLiveCard
                               ? isLiveApi
-                                ? 'US AQI ngay lúc này'
-                                : 'US AQI ngày gần nhất'
-                              : 'US AQI trung bình'}
+                                ? 'US AQI lúc này'
+                                : 'US AQI gần nhất'
+                              : 'US AQI TB'}
                             <br />
                             {useLiveCard
                               ? formatDateVi(snap?.referenceDate ?? bundle.meta.date_end)
-                              : `${city.days} ngày thật`}
+                              : `${city.days} ngày`}
                           </p>
-                          <p className="mt-1 font-mono text-xs font-bold text-[#141618] tabular-nums">
+                          <p className="mt-1 whitespace-nowrap font-mono text-[11px] font-bold text-[#141618] tabular-nums md:mt-0 xl:mt-1 xl:text-xs">
                             PM2.5: {cardPm25.toFixed(1)} µg/m³
+                          </p>
+                          <p className="hidden whitespace-nowrap font-mono text-[10px] font-medium text-neutral-500 md:block xl:hidden">
+                            {useLiveCard
+                              ? `US AQI · ${formatDateVi(snap?.referenceDate ?? bundle.meta.date_end)}`
+                              : `US AQI TB · ${city.days} ngày`}
                           </p>
                         </div>
                       </div>
@@ -866,11 +961,12 @@ export function DataLabView({
                       </div>
 
                       {/* Compact Footer Strip */}
-                      <div className="flex items-center justify-between border-t border-black/[0.08] pt-3 text-xs font-medium text-neutral-600">
+                      <div className="flex items-center justify-between gap-2 border-t border-black/[0.08] pt-3 text-xs font-medium text-neutral-600">
                         {useLiveCard ? (
-                          <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
+                          <div className="flex items-center gap-2 whitespace-nowrap font-mono text-[11px] tabular-nums lg:gap-3">
                             <span>
-                              TB 4 năm:{' '}
+                              <span className="md:hidden xl:inline">TB 4 năm: </span>
+                              <span className="hidden md:inline xl:hidden">TB </span>
                               <strong className="text-[#141618]">
                                 {city.aqi_mean.toFixed(0)}
                               </strong>
@@ -883,8 +979,8 @@ export function DataLabView({
                             </span>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
-                            <span>Med {city.aqi_median.toFixed(0)}</span>
+                          <div className="flex items-center gap-2 whitespace-nowrap font-mono text-[11px] tabular-nums lg:gap-3">
+                            <span className="md:hidden xl:inline">Med {city.aqi_median.toFixed(0)}</span>
                             <span>
                               &gt;150:{' '}
                               <strong className="text-[#141618]">
@@ -900,7 +996,7 @@ export function DataLabView({
                           </div>
                         )}
                         <span
-                          className={`inline-flex items-center gap-1 font-bold ${
+                          className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-bold lg:text-xs ${
                             isSelected ? 'text-emerald-700' : 'text-neutral-500'
                           }`}
                         >
@@ -1143,12 +1239,21 @@ export function DataLabView({
               </section>
             )}
 
-            {/* 3 Interactive Data Paradox Insight Cards */}
+            {/* 3 Interactive Data Paradox Insight Cards (Swipeable Snap Strip on Phone, 3-col Grid on Tablet+) */}
             <section
               id="section-paradoxes"
               aria-label="Ba nghịch lý nổi bật trong dữ liệu không khí"
-              className="grid gap-4 md:grid-cols-3"
+              className="flex flex-col gap-2"
             >
+              <div className="flex items-center justify-between md:hidden">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-neutral-400">
+                  3 Nghịch lý dữ liệu
+                </span>
+                <span className="font-mono text-[10px] text-neutral-500">
+                  Vuốt ngang →
+                </span>
+              </div>
+              <div className="snap-strip flex gap-3 pb-1 md:grid md:grid-cols-3 md:gap-4 md:overflow-visible md:pb-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1160,7 +1265,7 @@ export function DataLabView({
                     'Xem Nghịch lý 1: Hà Nội ô nhiễm nền cao nhất giai đoạn 2022–2026.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#38BDF8] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#38BDF8]"
+                className="group glass-panel w-[82vw] max-w-[300px] shrink-0 snap-start cursor-pointer rounded-2xl border-l-4 border-l-[#38BDF8] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#38BDF8] md:w-auto md:max-w-none"
               >
                 <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#38BDF8]">
                   <span>NGHỊCH LÝ 01 · DÂN SỐ ≠ Ô NHIỄM NỀN</span>
@@ -1192,7 +1297,7 @@ export function DataLabView({
                     'Đã mở tab Thống kê xem đỉnh cực đoan Hải Phòng 19/05/2023.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#FB923C] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#FB923C]"
+                className="group glass-panel w-[82vw] max-w-[300px] shrink-0 snap-start cursor-pointer rounded-2xl border-l-4 border-l-[#FB923C] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#FB923C] md:w-auto md:max-w-none"
               >
                 <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#FB923C]">
                   <span>NGHỊCH LÝ 02 · ĐỈNH CỰC ĐOAN HẢI PHÒNG</span>
@@ -1223,7 +1328,7 @@ export function DataLabView({
                     'Đã mở chuỗi thời gian NO2 cho TP.HCM.',
                   );
                 }}
-                className="group glass-panel cursor-pointer rounded-2xl border-l-4 border-l-[#7EE0A3] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+                className="group glass-panel w-[82vw] max-w-[300px] shrink-0 snap-start cursor-pointer rounded-2xl border-l-4 border-l-[#7EE0A3] p-4 text-left transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#7EE0A3] md:w-auto md:max-w-none"
               >
                 <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#7EE0A3]">
                   <span>NGHỊCH LÝ 03 · AQI THẤP NHƯNG NO2 ĐỈNH</span>
@@ -1240,6 +1345,7 @@ export function DataLabView({
                   (vượt Hà Nội &amp; gấp 2,2× Hải Phòng) — xem ngay trên Chuỗi thời gian.
                 </p>
               </button>
+              </div>
             </section>
 
             {/* Open-Meteo LIVE API & Tomorrow RF Forecast (synced with shared feed) */}
@@ -1293,31 +1399,34 @@ export function DataLabView({
             aria-labelledby="lab-tab-analytics"
             className="tab-panel-enter flex flex-col gap-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
-                <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#38BDF8]">
-                  Phân tích Khoa học Dữ liệu · Chọn góc nhìn chuyên biệt
+                <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#38BDF8] sm:text-[11px]">
+                  Phân tích Khoa học Dữ liệu
                 </span>
-                <p className="mt-0.5 text-xs text-neutral-400">
+                <p className="mt-0.5 hidden text-xs text-neutral-400 sm:block">
                   Tách riêng 3 cụm phân tích giúp quan sát rõ ràng từng biểu đồ mà không rối mắt.
                 </p>
               </div>
-              <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-white/[0.09] bg-[#121518]/90 p-1">
+              <div className="grid w-full grid-cols-3 items-center gap-1 rounded-2xl border border-white/[0.09] bg-[#121518]/90 p-1 md:inline-flex md:w-auto md:rounded-full">
                 {(
                   [
                     {
                       id: 'galaxy',
                       label: 'Không gian 3D & Scatter',
+                      shortLabel: '3D & Scatter',
                       icon: Atom,
                     },
                     {
                       id: 'peak-who',
                       label: 'Đỉnh 19/05 & WHO 2021',
+                      shortLabel: '19/05 & WHO',
                       icon: Activity,
                     },
                     {
                       id: 'numpy',
                       label: 'NumPy & Tương quan 11×11',
+                      shortLabel: 'NumPy 11×11',
                       icon: BarChart3,
                     },
                   ] as const
@@ -1330,14 +1439,15 @@ export function DataLabView({
                       type="button"
                       onClick={() => setAnalyticsSubTab(sub.id)}
                       aria-pressed={active}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] ${
+                      className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#38BDF8] md:min-h-0 md:rounded-full md:px-3.5 md:text-xs ${
                         active
                           ? 'bg-[#38BDF8] text-[#0B0D0F]'
                           : 'text-neutral-300 hover:bg-white/[0.06] hover:text-white'
                       }`}
                     >
-                      <SubIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{sub.label}</span>
+                      <SubIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate md:hidden">{sub.shortLabel}</span>
+                      <span className="hidden md:inline">{sub.label}</span>
                     </button>
                   );
                 })}
@@ -1384,7 +1494,7 @@ export function DataLabView({
           <div
             role="tabpanel"
             aria-labelledby="lab-tab-ai"
-            className="tab-panel-enter flex flex-col gap-6"
+            className="tab-panel-enter min-w-0 flex flex-col gap-6"
           >
             <MlLabSection
               bundle={bundle}
@@ -1396,6 +1506,48 @@ export function DataLabView({
           </div>
         )}
       </div>
+
+      {/* Dedicated Mobile Bottom Tab Dock (< md, thumb-zone navigation) */}
+      <nav
+        aria-label="Điều hướng phân khu Data Lab trên điện thoại"
+        className="mobile-bottom-dock fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.1] bg-[#0B0D0F]/95 px-2 pt-1.5 backdrop-blur-xl md:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
+          {LAB_TABS.map((tab) => {
+            const selected = activeTab === tab.id;
+            const Icon =
+              tab.id === 'overview'
+                ? Compass
+                : tab.id === 'series'
+                  ? LineChart
+                  : tab.id === 'analytics'
+                    ? BarChart3
+                    : BrainCircuit;
+            return (
+              <button
+                key={`mobile-${tab.id}`}
+                type="button"
+                aria-current={selected ? 'page' : undefined}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`flex min-h-[50px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 text-[10px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+                  selected
+                    ? 'bg-[#7EE0A3]/16 text-[#7EE0A3]'
+                    : 'text-neutral-400 hover:text-white'
+                }`}
+              >
+                <Icon
+                  className={`h-4 w-4 ${selected ? 'text-[#7EE0A3]' : 'text-neutral-400'}`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{tab.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

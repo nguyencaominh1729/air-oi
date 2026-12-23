@@ -115,7 +115,16 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
         </span>
       </div>
 
-      <div className="mt-5 overflow-x-auto py-1">
+      <div className="mt-4 flex items-center justify-between font-mono text-[10px] text-slate-400 md:hidden">
+        <span>Chạm từng ô tháng để xem AQI</span>
+        <span>Vuốt ngang 12 tháng ↔</span>
+      </div>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Bảng nhiệt AQI trung bình 12 tháng của 3 thành phố"
+        className="mt-1.5 overflow-x-auto py-1 md:mt-5"
+      >
         <div className="min-w-[720px]">
           <div className="grid grid-cols-[124px_repeat(12,minmax(0,1fr))] gap-1.5 text-center font-mono text-xs text-slate-300">
             <div className="text-left font-sans text-xs font-semibold text-slate-400">
@@ -205,7 +214,7 @@ export function SeasonalityHeatmap({ bundle }: SeasonalityHeatmapProps) {
       </div>
 
       {/* Seasonal Summary Strip with consistent city brand colors */}
-      <div className="mt-5 grid gap-3 sm:grid-cols-4">
+      <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {SEASONS.map((s) => (
           <div
             key={s.key}

@@ -188,7 +188,7 @@ export function CommandPalette({
       aria-labelledby={titleId}
       onClose={onClose}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="m-auto w-[min(92vw,38rem)] overflow-hidden rounded-3xl border border-white/[0.12] bg-[#121518]/98 p-0 text-slate-100 shadow-2xl backdrop-blur-xl"
+      className="m-auto w-[calc(100vw-1.25rem)] max-w-[38rem] overflow-hidden rounded-2xl border border-white/[0.12] bg-[#121518]/98 p-0 text-slate-100 shadow-2xl backdrop-blur-xl sm:rounded-3xl"
     >
       <div className="flex flex-col">
         <h1 id={titleId} className="sr-only">
@@ -217,7 +217,7 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Đóng bảng lệnh"
-            className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-700/80 text-slate-400 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-400"
+            className="touch-target inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-slate-700/80 text-slate-400 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-400 sm:h-7 sm:w-7"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -298,7 +298,7 @@ export function CommandPalette({
           )}
         </ul>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D0F]/80 px-4 py-2.5 text-[11px] text-neutral-400">
+        <div className="hidden flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D0F]/80 px-4 py-2.5 text-[11px] text-neutral-400 sm:flex">
           <div className="flex items-center gap-3">
             <span>
               <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.5 font-mono text-slate-300">

@@ -288,7 +288,16 @@ export function Pm25AqiScatter({ bundle }: Pm25AqiScatterProps) {
       </div>
 
       {/* Layered Canvas + Interactive SVG Axes/Thresholds */}
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-3 flex items-center justify-between font-mono text-[10px] text-slate-400 sm:hidden">
+        <span>Chạm vùng bất kỳ để soi điểm</span>
+        <span>Vuốt ngang biểu đồ ↔</span>
+      </div>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Biểu đồ phân tán PM2.5 và US AQI của 3.882 ngày"
+        className="mt-1.5 overflow-x-auto sm:mt-4"
+      >
         <div className="relative mx-auto min-w-[640px] max-w-[920px] rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/85 p-2">
           <div className="relative aspect-[860/380] w-full">
             <canvas

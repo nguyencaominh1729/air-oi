@@ -207,13 +207,13 @@ export function App() {
       </main>
 
       {mode === 'lab' && (
-        <footer className="relative z-10 border-t border-white/[0.08] bg-[#0B0D0F]/85 backdrop-blur-md">
+        <footer className="relative z-10 hidden border-t border-white/[0.08] bg-[#0B0D0F]/85 backdrop-blur-md md:block">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-neutral-400 sm:px-6 lg:px-8">
             <span>
               Air-ơi · Nền tảng 3D Giám sát, Phân tích &amp; Học máy Chất lượng
               Không khí Việt Nam (Three.js + Random Forest)
             </span>
-            <span className="font-mono text-[11px] text-neutral-500">
+            <span className="hidden font-mono text-[11px] text-neutral-500 lg:inline">
               Phím tắt: 1 (#lab) · 2 (#stage) · G (Air Ninja) · Ctrl+K (Bảng
               lệnh)
             </span>

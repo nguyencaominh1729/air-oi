@@ -47,7 +47,9 @@ export function AtmosphericBackdrop({
     }
 
     const motionScale = prefersReducedMotion() ? 0.68 : 1.0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, window.innerWidth < 768 ? 1.25 : 1.75),
+    );
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;
 

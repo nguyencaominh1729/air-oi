@@ -709,10 +709,10 @@ export function ArDcpOverlay({
       />
 
       {/* Top Overlay Header */}
-      <div className="sticky top-0 z-10 border-b border-slate-800/90 bg-slate-950/90 px-4 py-3 backdrop-blur-md sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
+      <div className="sticky top-0 z-10 border-b border-slate-800/90 bg-slate-950/92 px-3 py-2 backdrop-blur-md sm:px-6 sm:py-3 short-landscape:py-1.5">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial sm:gap-3">
+            <div className="hidden items-center gap-2 sm:flex">
               <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/15 text-cyan-300">
                 <ScanFace className="h-4 w-4" aria-hidden="true" />
               </span>
@@ -720,7 +720,7 @@ export function ArDcpOverlay({
                 <h2 className="text-sm font-bold tracking-tight text-slate-50 sm:text-base">
                   Webcam AR &amp; DCP Sky Analyzer
                 </h2>
-                <p className="font-mono text-[10px] text-slate-400">
+                <p className="hidden font-mono text-[10px] text-slate-400 md:block short-landscape:hidden">
                   Three.js nền đã tạm dừng · MediaPipe 25 FPS · Canvas 60 FPS
                 </p>
               </div>
@@ -729,21 +729,22 @@ export function ArDcpOverlay({
             <div
               role="tablist"
               aria-label="Chọn công cụ thị giác máy tính"
-              className="inline-flex rounded-xl border border-slate-800 bg-slate-900/90 p-1"
+              className="grid flex-1 grid-cols-2 rounded-xl border border-slate-800 bg-slate-900/90 p-1 sm:inline-flex sm:flex-initial"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'ar'}
                 onClick={() => setActiveTab('ar')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 ${
+                className={`inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-cyan-400 sm:min-h-0 sm:px-3 sm:py-1.5 sm:text-xs ${
                   activeTab === 'ar'
                     ? 'bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/50'
                     : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                 }`}
               >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Webcam AR (Live + 4 Preset)</span>
+                <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate sm:hidden">Webcam AR</span>
+                <span className="hidden sm:inline">Webcam AR (Live + 4 Preset)</span>
               </button>
 
               <button
@@ -751,19 +752,20 @@ export function ArDcpOverlay({
                 role="tab"
                 aria-selected={activeTab === 'dcp'}
                 onClick={() => setActiveTab('dcp')}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                className={`inline-flex min-h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-sky-400 sm:min-h-0 sm:px-3 sm:py-1.5 sm:text-xs ${
                   activeTab === 'dcp'
                     ? 'bg-sky-500/20 text-sky-100 ring-1 ring-sky-400/50'
                     : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
                 }`}
               >
-                <CloudSun className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>DCP Sky Analyzer</span>
+                <CloudSun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate sm:hidden">DCP Sky</span>
+                <span className="hidden sm:inline">DCP Sky Analyzer</span>
               </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {onOpenAirNinja && (
               <button
                 type="button"
@@ -771,10 +773,10 @@ export function ArDcpOverlay({
                   vision.stopCamera();
                   onOpenAirNinja();
                 }}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 focus-visible:outline-2 focus-visible:outline-emerald-400"
+                className="hidden cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 focus-visible:outline-2 focus-visible:outline-emerald-400 md:inline-flex"
               >
                 <Swords className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Air Ninja (Chém bụi mịn)</span>
+                <span>Air Ninja</span>
               </button>
             )}
 
@@ -785,11 +787,11 @@ export function ArDcpOverlay({
                 onClose();
               }}
               aria-label="Đóng overlay và quay lại 3D Storytelling"
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="touch-target inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400 sm:px-3"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Đóng</span>
-              <kbd className="hidden rounded border border-slate-700 bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-400 sm:inline">
+              <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Đóng</span>
+              <kbd className="hidden rounded border border-slate-700 bg-slate-950 px-1 py-0.5 font-mono text-[10px] text-slate-400 lg:inline">
                 Esc
               </kbd>
             </button>
@@ -798,12 +800,12 @@ export function ArDcpOverlay({
       </div>
 
       {/* Main Content */}
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-3 sm:px-6 2xl:py-5">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-3 pb-6 pt-3 sm:px-6 2xl:py-5 short-landscape:py-2">
         {activeTab === 'ar' ? (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] short-landscape:grid-cols-[minmax(0,1fr)_290px]">
             {/* Left: Live 60 FPS AR Canvas Stage */}
             <div className="flex flex-col gap-3">
-              <div className="relative aspect-[4/3] max-h-[calc(100dvh-13rem)] w-full overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl 2xl:max-h-none">
+              <div className="relative aspect-[4/3] max-h-[calc(100dvh-13rem)] w-full overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950 shadow-2xl 2xl:max-h-none short-landscape:max-h-[calc(100dvh-8.5rem)]">
                 <canvas
                   ref={arCanvasRef}
                   className="h-full w-full"
@@ -833,7 +835,7 @@ export function ArDcpOverlay({
                         : 'MÔ PHỎNG KHÔNG CAMERA'}
                   </span>
 
-                  <span className="rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 font-mono text-[10px] text-slate-300 backdrop-blur-md">
+                  <span className="hidden rounded-lg border border-slate-700/80 bg-slate-950/75 px-2 py-1 font-mono text-[10px] text-slate-300 backdrop-blur-md sm:inline-block">
                     DRAW {hudTelemetry.renderFps} FPS · CV{' '}
                     {hudTelemetry.inferFps || (vision.modelsReady ? 25 : 0)} FPS
                   </span>
@@ -888,7 +890,7 @@ export function ArDcpOverlay({
                       {activePreset.metricBadge}
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-slate-400">
+                  <span className="hidden font-mono text-[10px] text-slate-400 sm:inline">
                     US AQI {formatViNumber(activePreset.usAqi, 2)} · AOD{' '}
                     {formatViNumber(activePreset.aod, 3)}
                   </span>
