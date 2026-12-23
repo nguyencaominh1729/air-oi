@@ -6,6 +6,7 @@ import { CITY_STAGE_POSITIONS } from '../../components/three/vietnamGeo';
 import {
   buildAudioComparePresets,
   buildStoryChapters,
+  buildTimelapseFrames,
   computePopulationRingRadius,
   stepChapterId,
 } from '../stageStory';
@@ -129,5 +130,19 @@ describe('stageStory (Mode 2A 5-Chapter Hologram Storytelling)', () => {
     expect(presets[1].displayAqi).toBe('137,8');
     expect(presets[2].shortLabel).toBe('Hải Phòng Đỉnh');
     expect(presets[2].displayAqi).toBe('280,5');
+  });
+
+  it('builds chronological 43-month 3D Timelapse frames from 2022-08 to 2026-02 with 2023-05 dispersion flag', () => {
+    const frames = buildTimelapseFrames(realBundle);
+    expect(frames).toHaveLength(43);
+    expect(frames[0].ym).toBe('2022-08');
+    expect(frames[frames.length - 1].ym).toBe('2026-02');
+
+    const may2023 = frames.find((f) => f.ym === '2023-05');
+    expect(may2023).toBeDefined();
+    expect(may2023?.dispersionActive).toBe(true);
+    expect(may2023?.snapshots.Haiphong.aqi).toBeGreaterThan(100);
+    expect(may2023?.snapshots.Hanoi.heightNorm).toBeGreaterThan(0);
+    expect(may2023?.snapshots['Ho Chi Minh City'].pinMetricLabel).toContain('AQI');
   });
 });

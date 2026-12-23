@@ -5,9 +5,10 @@ import {
   Atom,
   Compass,
   Flame,
-  Pause,
-  Play,
+  Orbit,
   RotateCcw,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { AirQualityBundle, CityId, DailyRecord } from '../../types/airQuality';
 import { CITY_BRAND_COLORS, getAqiStyle } from '../../lib/aqiScale';
@@ -53,6 +54,7 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
   const outliersOnlyRef = useRef<boolean>(outliersOnly);
   const autoRotateRef = useRef<boolean>(autoRotate);
   const resetCamRef = useRef<(() => void) | null>(null);
+  const zoomFnRef = useRef<((factor: number) => void) | null>(null);
 
   zAxisRef.current = zAxis;
   cityFilterRef.current = cityFilter;
@@ -145,7 +147,7 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.target.set(0, CUBE_H * 0.42, 0);
-    controls.minDistance = 7.5;
+    controls.minDistance = 3.2;
     controls.maxDistance = 26;
     controls.autoRotate = autoRotateRef.current;
     controls.autoRotateSpeed = 0.85 * motionScale;
@@ -153,6 +155,17 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
     resetCamRef.current = () => {
       camera.position.copy(defaultPos);
       controls.target.set(0, CUBE_H * 0.42, 0);
+      controls.update();
+    };
+
+    zoomFnRef.current = (factor: number) => {
+      const offset = camera.position.clone().sub(controls.target);
+      const nextDist = Math.max(
+        controls.minDistance,
+        Math.min(controls.maxDistance, offset.length() * factor),
+      );
+      offset.setLength(nextDist);
+      camera.position.copy(controls.target).add(offset);
       controls.update();
     };
 
@@ -237,7 +250,37 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
       blending: THREE.AdditiveBlending,
     });
     const cloud = new THREE.Points(pointsGeo, pointsMat);
+    cloud.frustumCulled = false;
     scene.add(cloud);
+
+    // Continuous floating ambient atmospheric dust inside the 3D space (stays vivid when zoomed in)
+    const ambCount = 260;
+    const ambPos = new Float32Array(ambCount * 3);
+    const ambPhases = new Float32Array(ambCount);
+    const ambSpeeds = new Float32Array(ambCount);
+    for (let i = 0; i < ambCount; i++) {
+      ambPos[i * 3] = (Math.random() - 0.5) * CUBE_W;
+      ambPos[i * 3 + 1] = Math.random() * CUBE_H;
+      ambPos[i * 3 + 2] = (Math.random() - 0.5) * CUBE_D;
+      ambPhases[i] = Math.random() * Math.PI * 2;
+      ambSpeeds[i] = 0.35 + Math.random() * 0.75;
+    }
+    const ambGeo = new THREE.BufferGeometry();
+    const ambPosAttr = new THREE.BufferAttribute(ambPos, 3);
+    ambPosAttr.setUsage(THREE.DynamicDrawUsage);
+    ambGeo.setAttribute('position', ambPosAttr);
+    const ambMat = new THREE.PointsMaterial({
+      size: 0.14,
+      map: glowTex,
+      color: 0x7ee0a3,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ambDust = new THREE.Points(ambGeo, ambMat);
+    ambDust.frustumCulled = false;
+    scene.add(ambDust);
 
     // Peak 19/05/2023 beacon ring + vertical stem
     const peakGroup = new THREE.Group();
@@ -373,6 +416,20 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
       peakRing.scale.set(sc, sc, 1);
       peakRingMat.opacity = 0.52 + Math.cos(elapsed * 3.2) * 0.28;
 
+      // Continuous drifting ambient dust motes visible even when zoomed inside the cube
+      for (let i = 0; i < ambCount; i++) {
+        let ax = ambPos[i * 3] + dt * motionScale * ambSpeeds[i] * 0.65;
+        let ay =
+          ambPos[i * 3 + 1] +
+          Math.sin(elapsed * 1.2 + ambPhases[i]) * dt * motionScale * 0.25;
+        if (ax > CUBE_W / 2) ax = -CUBE_W / 2;
+        if (ay > CUBE_H) ay = 0.1;
+        else if (ay < 0.05) ay = CUBE_H - 0.1;
+        ambPos[i * 3] = ax;
+        ambPos[i * 3 + 1] = ay;
+      }
+      ambPosAttr.needsUpdate = true;
+
       rayTick += dt;
       if (pointerActive && rayTick > 0.07) {
         rayTick = 0;
@@ -416,6 +473,8 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
       scanEdgeMat.dispose();
       pointsGeo.dispose();
       pointsMat.dispose();
+      ambGeo.dispose();
+      ambMat.dispose();
       peakOrbGeo.dispose();
       peakOrbMat.dispose();
       peakRingGeo.dispose();
@@ -541,19 +600,37 @@ export function PollutionCube3D({ bundle }: PollutionCube3DProps) {
           <button
             type="button"
             onClick={() => setAutoRotate((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-[11px] font-semibold text-neutral-200 hover:bg-white/[0.11] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+            aria-pressed={autoRotate}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+              autoRotate
+                ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/18 text-[#7EE0A3]'
+                : 'border-white/[0.1] bg-white/[0.05] text-neutral-200 hover:bg-white/[0.11] hover:text-white'
+            }`}
           >
-            {autoRotate ? (
-              <>
-                <Pause className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
-                <span>Dừng xoay</span>
-              </>
-            ) : (
-              <>
-                <Play className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
-                <span>Xoay 360°</span>
-              </>
-            )}
+            <Orbit
+              className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin' : ''}`}
+              style={autoRotate ? { animationDuration: '6s' } : undefined}
+              aria-hidden="true"
+            />
+            <span>Xoay 360°</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomFnRef.current?.(0.75)}
+            aria-label="Phóng to không gian 3D"
+            title="Zoom vào"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.05] text-neutral-200 hover:bg-white/[0.11] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+          >
+            <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomFnRef.current?.(1.3)}
+            aria-label="Thu nhỏ không gian 3D"
+            title="Zoom ra"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.05] text-neutral-200 hover:bg-white/[0.11] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+          >
+            <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"

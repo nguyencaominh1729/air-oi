@@ -118,7 +118,7 @@ export function StageShowcase({
 
           <span className="hidden font-mono text-[11px] text-slate-400 lg:inline">
             {scene === 'storytelling'
-              ? 'MODE 2A · 3D HOLOGRAM STORYTELLING & AQI SONIFICATION'
+              ? 'MODE 2A · 3D HOLOGRAM STORYTELLING & TIME-LAPSE 2022–2026'
               : scene === 'ar-dcp'
                 ? 'MODE 2B · WEBCAM AR & DCP SKY ANALYZER (3D NỀN TẠM DỪNG)'
                 : 'MODE 2C · MINI-GAME CV KHIÊN N95 30S (3D NỀN TẠM DỪNG)'}
@@ -160,7 +160,7 @@ export function StageShowcase({
               <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-400">
                 <Loader2 className="h-5 w-5 animate-spin text-sky-400" />
                 <span>
-                  Đang dựng sân khấu Hologram 3D &amp; AQI Sonification...
+                  Đang dựng sân khấu Hologram 3D &amp; Time-Lapse 2022–2026...
                 </span>
               </div>
             }

@@ -626,3 +626,152 @@ export function buildStoryChapters(
     },
   ];
 }
+
+export interface TimelapseFrame {
+  index: number;
+  ym: string;
+  year: number;
+  month: number;
+  monthLabelVi: string;
+  isIncompleteYear: boolean;
+  dispersionActive: boolean;
+  dominantCity: CityId;
+  dominantAqi: number;
+  eventHighlight: string | null;
+  snapshots: Record<CityId, CityTowerSnapshot>;
+}
+
+export const TIMELAPSE_BOOKMARKS: ReadonlyArray<{
+  ym: string;
+  shortLabel: string;
+  detail: string;
+}> = [
+  {
+    ym: '2023-05',
+    shortLabel: '05/2023 HP',
+    detail: 'Cú sốc đỉnh cực đoan Hải Phòng 19/05/2023 lan sang Hà Nội',
+  },
+  {
+    ym: '2024-04',
+    shortLabel: '04/2024 Bắc–Nam',
+    detail: 'Đối lập mùa xuân: Miền Bắc cao điểm, TP.HCM chạm đáy sạch',
+  },
+  {
+    ym: '2025-04',
+    shortLabel: '04/2025 HN',
+    detail: 'Đỉnh ô nhiễm giao mùa Hà Nội nổi bật trong năm 2025',
+  },
+  {
+    ym: '2025-12',
+    shortLabel: '12/2025 Đông',
+    detail: 'Đợt nghịch nhiệt mùa đông cuối năm 2025 trên diện rộng',
+  },
+];
+
+const EVENT_HIGHLIGHTS_BY_YM: Record<string, string> = {
+  '2022-08': 'Khởi đầu chuỗi quan trắc thực tế 2022–2026 tại 3 đô thị lớn.',
+  '2023-05':
+    'Tháng bùng phát kỷ lục Hải Phòng (19/05/2023: US AQI 280,54) và lan truyền sang Hà Nội.',
+  '2024-04':
+    'Phân cực Bắc–Nam rõ nét: TP.HCM chạm mức sạch hiếm thấy trong khi miền Bắc tăng mạnh.',
+  '2025-04':
+    'Đỉnh ô nhiễm tháng cao nhất của Hà Nội trong chuỗi 43 tháng (mùa giao mùa 2025).',
+  '2025-12':
+    'Cao điểm nghịch nhiệt mùa đông cuối năm 2025 đẩy AQI tăng đồng loạt.',
+  '2026-02': 'Mốc quan trắc mới nhất trong tập dữ liệu lịch sử 2022–2026.',
+};
+
+/**
+ * Builds chronological 43-month 3D Time-Lapse frames (2022-08 -> 2026-02) directly
+ * from bundle.aggregates.monthly_series so all 3 Vietnam hologram towers, particle
+ * storms, and 3D city pins animate cleanly month-by-month.
+ */
+export function buildTimelapseFrames(
+  bundle: AirQualityBundle,
+): TimelapseFrame[] {
+  const cityMap = new Map(bundle.cities.map((c) => [c.id, c]));
+  const incompleteSet = new Set(bundle.meta.incomplete_years);
+
+  // Group monthly_series records by YYYY-MM
+  const byYm = new Map<
+    string,
+    Partial<Record<CityId, { aqi: number; pm25: number; no2: number; days: number }>>
+  >();
+
+  for (const pt of bundle.aggregates.monthly_series) {
+    const entry = byYm.get(pt.ym) ?? {};
+    entry[pt.city] = {
+      aqi: pt.us_aqi,
+      pm25: pt.pm2_5,
+      no2: pt.no2,
+      days: pt.days,
+    };
+    byYm.set(pt.ym, entry);
+  }
+
+  const sortedYms = Array.from(byYm.keys()).sort();
+
+  return sortedYms.map((ym, index) => {
+    const [yStr, mStr] = ym.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const row = byYm.get(ym) ?? {};
+
+    let dominantCity: CityId = 'Hanoi';
+    let dominantAqi = -Infinity;
+
+    for (const id of CITY_IDS) {
+      const aqi = row[id]?.aqi ?? cityMap.get(id)?.aqi_mean ?? 80;
+      if (aqi > dominantAqi) {
+        dominantAqi = aqi;
+        dominantCity = id;
+      }
+    }
+
+    const snapshots = {} as Record<CityId, CityTowerSnapshot>;
+
+    for (const id of CITY_IDS) {
+      const city = cityMap.get(id)!;
+      const cell = row[id];
+      const aqi = cell?.aqi ?? city.aqi_mean;
+      const pm25 = cell?.pm25 ?? city.means.pm2_5;
+      const no2 = cell?.no2 ?? city.means.nitrogen_dioxide;
+      const aqiStyle = getAqiStyle(aqi);
+
+      // Amplify dynamic range slightly across monthly means (45..165) so 3D towers breathe dramatically
+      const heightNorm = clamp01((aqi - 35) / 145);
+      const particleIntensity = clamp01((aqi - 40) / 135);
+
+      snapshots[id] = {
+        id,
+        nameVi: city.name_vi,
+        population: city.population,
+        populationMillionsLabel: formatPopulationMillionsVi(city.population),
+        aqi,
+        pm25,
+        no2,
+        heightNorm,
+        baselineHeightNorm: null,
+        particleIntensity,
+        accentHex: aqiStyle.hex,
+        pinMetricLabel: `AQI ${formatViNumber(aqi, 1)}`,
+        pinSubLabel: `PM2.5 ${formatViNumber(pm25, 1)} · NO₂ ${formatViNumber(no2, 1)}`,
+        focused: id === dominantCity,
+      };
+    }
+
+    return {
+      index,
+      ym,
+      year,
+      month,
+      monthLabelVi: `Tháng ${String(month).padStart(2, '0')}/${year}`,
+      isIncompleteYear: incompleteSet.has(year),
+      dispersionActive: ym === '2023-05',
+      dominantCity,
+      dominantAqi,
+      eventHighlight: EVENT_HIGHLIGHTS_BY_YM[ym] ?? null,
+      snapshots,
+    };
+  });
+}

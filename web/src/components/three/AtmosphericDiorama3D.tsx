@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Box, Pause, Play, RotateCcw } from 'lucide-react';
+import { Box, Orbit, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { CityId } from '../../types/airQuality';
 import { CITY_BRAND_COLORS, getAqiStyle } from '../../lib/aqiScale';
 import { createGlowParticleTexture, prefersReducedMotion } from './textureUtils';
@@ -28,7 +28,7 @@ export function AtmosphericDiorama3D({
   modelLabel,
 }: AtmosphericDiorama3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [paused, setPaused] = useState(false);
+  const [autoRotate, setAutoRotate] = useState(true);
   const [webglFailed, setWebglFailed] = useState(false);
 
   const stateRef = useRef({
@@ -39,7 +39,7 @@ export function AtmosphericDiorama3D({
     aod,
     uvIndex,
     month,
-    paused,
+    autoRotate,
   });
   stateRef.current = {
     city,
@@ -49,10 +49,11 @@ export function AtmosphericDiorama3D({
     aod,
     uvIndex,
     month,
-    paused,
+    autoRotate,
   };
 
   const resetCamRef = useRef<(() => void) | null>(null);
+  const zoomFnRef = useRef<((factor: number) => void) | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -92,7 +93,7 @@ export function AtmosphericDiorama3D({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.target.set(0, 1.55, 0);
-    controls.minDistance = 6.8;
+    controls.minDistance = 3.0;
     controls.maxDistance = 19.0;
     controls.maxPolarAngle = Math.PI / 2.08;
     controls.autoRotate = true;
@@ -101,6 +102,17 @@ export function AtmosphericDiorama3D({
     resetCamRef.current = () => {
       camera.position.copy(defaultCam);
       controls.target.set(0, 1.55, 0);
+      controls.update();
+    };
+
+    zoomFnRef.current = (factor: number) => {
+      const offset = camera.position.clone().sub(controls.target);
+      const nextDist = Math.max(
+        controls.minDistance,
+        Math.min(controls.maxDistance, offset.length() * factor),
+      );
+      offset.setLength(nextDist);
+      camera.position.copy(controls.target).add(offset);
       controls.update();
     };
 
@@ -330,6 +342,7 @@ export function AtmosphericDiorama3D({
       blending: THREE.AdditiveBlending,
     });
     const dustPoints = new THREE.Points(dustGeo, dustMat);
+    dustPoints.frustumCulled = false;
     scene.add(dustPoints);
 
     const targetColor = new THREE.Color('#f59e5b');
@@ -369,7 +382,7 @@ export function AtmosphericDiorama3D({
       const aqiMeta = getAqiStyle(st.predictedAqi);
       const cityAccent = CITY_BRAND_COLORS[st.city].stroke;
 
-      controls.autoRotate = !st.paused;
+      controls.autoRotate = st.autoRotate;
       controls.autoRotateSpeed = 0.9 * motionScale;
       controls.update();
 
@@ -381,9 +394,8 @@ export function AtmosphericDiorama3D({
         Math.min(1, smogRatio * 0.58 + aodRatio * 0.22 + (isWinter ? 0.25 : 0)),
       );
 
-      if (!st.paused) {
-        elapsed += dt * motionScale;
-      }
+      // Dust, wind streamlines, scan ring & inversion lid ALWAYS animate continuously!
+      elapsed += dt * motionScale;
 
       const breathOffset = Math.sin(elapsed * 1.45) * 0.09;
       const targetLidY = 4.9 - invStrength * 2.5 + breathOffset;
@@ -437,34 +449,32 @@ export function AtmosphericDiorama3D({
         windMats[w].color.lerp(w % 2 === 0 ? targetCityAccent : targetColor, 0.08);
       }
 
-      // PM2.5 particle cloud density, color & continuous swirling motion
+      // PM2.5 particle cloud density, color & continuous swirling motion (even when zoomed inside!)
       dustMat.color.lerp(targetColor, 0.1);
-      dustMat.opacity += (Math.min(0.94, Math.max(0.22, st.pm25 / 92)) - dustMat.opacity) * 0.08;
+      dustMat.opacity += (Math.min(0.94, Math.max(0.28, st.pm25 / 92)) - dustMat.opacity) * 0.08;
       dustMat.size += (Math.min(0.34, 0.14 + smogRatio * 0.19) - dustMat.size) * 0.08;
 
-      if (!st.paused) {
-        const driftSpeed = 0.9 + (1 - invStrength) * 1.25;
-        const posAttr = dustGeo.attributes.position as THREE.BufferAttribute;
-        for (let i = 0; i < dustCount; i++) {
-          let x = posAttr.getX(i) + dt * motionScale * driftSpeed * dustSpeeds[i];
-          let y =
-            posAttr.getY(i) +
-            Math.sin(elapsed * 1.6 + dustPhases[i]) * dt * motionScale * 0.36;
-          let z =
-            posAttr.getZ(i) +
-            Math.cos(elapsed * 1.1 + dustPhases[i]) * dt * motionScale * 0.24;
-          if (x > 3.78) x = -3.78;
-          if (z > 3.78) z = -3.78;
-          else if (z < -3.78) z = 3.78;
-          if (y > ceiling) {
-            y = 0.25 + Math.random() * Math.max(0.45, ceiling - 0.35);
-          } else if (y < 0.2) {
-            y = 0.26;
-          }
-          posAttr.setXYZ(i, x, y, z);
+      const driftSpeed = 0.9 + (1 - invStrength) * 1.25;
+      const posAttr = dustGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < dustCount; i++) {
+        let x = posAttr.getX(i) + dt * motionScale * driftSpeed * dustSpeeds[i];
+        let y =
+          posAttr.getY(i) +
+          Math.sin(elapsed * 1.6 + dustPhases[i]) * dt * motionScale * 0.36;
+        let z =
+          posAttr.getZ(i) +
+          Math.cos(elapsed * 1.1 + dustPhases[i]) * dt * motionScale * 0.24;
+        if (x > 3.78) x = -3.78;
+        if (z > 3.78) z = -3.78;
+        else if (z < -3.78) z = 3.78;
+        if (y > ceiling) {
+          y = 0.25 + Math.random() * Math.max(0.45, ceiling - 0.35);
+        } else if (y < 0.2) {
+          y = 0.26;
         }
-        posAttr.needsUpdate = true;
+        posAttr.setXYZ(i, x, y, z);
       }
+      posAttr.needsUpdate = true;
 
       renderer.render(scene, camera);
     };
@@ -567,19 +577,43 @@ export function AtmosphericDiorama3D({
         </p>
       </div>
 
-      {/* Top-right Motion Controls */}
+      {/* Top-right 360° Spin + Zoom + Reset Controls */}
       <div className="absolute right-3 top-3 flex items-center gap-1.5">
         <button
           type="button"
-          onClick={() => setPaused((p) => !p)}
-          aria-label={paused ? 'Chạy mô phỏng 3D Diorama' : 'Tạm dừng 3D Diorama'}
+          onClick={() => setAutoRotate((v) => !v)}
+          aria-pressed={autoRotate}
+          title="Bật/tắt xoay camera 360° (bụi 3D luôn bay liên tục)"
+          className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 text-[11px] font-bold backdrop-blur-md transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+            autoRotate
+              ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/20 text-[#7EE0A3]'
+              : 'border-white/[0.12] bg-[#0B0D0F]/82 text-neutral-200 hover:bg-white/[0.14] hover:text-white'
+          }`}
+        >
+          <Orbit
+            className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin' : ''}`}
+            style={autoRotate ? { animationDuration: '6s' } : undefined}
+            aria-hidden="true"
+          />
+          <span>Xoay 360°</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomFnRef.current?.(0.75)}
+          aria-label="Phóng to 3D Diorama"
+          title="Zoom vào"
           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/[0.12] bg-[#0B0D0F]/82 text-neutral-200 backdrop-blur-md transition-colors hover:bg-white/[0.14] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
         >
-          {paused ? (
-            <Play className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
-          ) : (
-            <Pause className="h-3.5 w-3.5 text-[#7EE0A3]" aria-hidden="true" />
-          )}
+          <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomFnRef.current?.(1.3)}
+          aria-label="Thu nhỏ 3D Diorama"
+          title="Zoom ra"
+          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/[0.12] bg-[#0B0D0F]/82 text-neutral-200 backdrop-blur-md transition-colors hover:bg-white/[0.14] hover:text-white focus-visible:outline-2 focus-visible:outline-[#7EE0A3]"
+        >
+          <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         <button
           type="button"

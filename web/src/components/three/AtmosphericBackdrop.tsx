@@ -159,6 +159,7 @@ export function AtmosphericBackdrop({
       blending: THREE.AdditiveBlending,
     });
     const particles = new THREE.Points(particleGeo, particleMat);
+    particles.frustumCulled = false;
     scene.add(particles);
 
     // 4. Secondary shimmering mint & sky micro-aerosol starfield (360 particles)
@@ -191,6 +192,7 @@ export function AtmosphericBackdrop({
       blending: THREE.AdditiveBlending,
     });
     const stars = new THREE.Points(starGeo, starMat);
+    stars.frustumCulled = false;
     scene.add(stars);
 
     const targetColor = new THREE.Color(accentRef.current);

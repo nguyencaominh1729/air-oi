@@ -4,24 +4,32 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import {
   ChevronLeft,
   ChevronRight,
+  Clock,
   Flame,
+  Orbit,
   Pause,
   Play,
   RotateCcw,
   Sparkles,
   Users,
   Wind,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { AirQualityBundle, CityId } from '../../types/airQuality';
 import { CITY_BRAND_COLORS, getAqiStyle } from '../../lib/aqiScale';
 import { shouldIgnoreModeShortcut } from '../../lib/navigation';
 import {
   buildStoryChapters,
+  buildTimelapseFrames,
   CITY_IDS,
   computePopulationRingRadius,
   formatViNumber,
   stepChapterId,
+  TIMELAPSE_BOOKMARKS,
+  type CityTowerSnapshot,
   type HeroStatItem,
+  type ParticleSpectrumMode,
   type StoryChapterId,
 } from '../../lib/stageStory';
 import {
@@ -31,7 +39,6 @@ import {
   VIETNAM_OUTLINE_XZ,
 } from '../three/vietnamGeo';
 import { createGlowParticleTexture } from '../three/textureUtils';
-import { AudioSonifier } from './AudioSonifier';
 
 export type { StoryChapterId } from '../../lib/stageStory';
 
@@ -43,10 +50,26 @@ export interface Stage3DSceneProps {
 }
 
 const PARTICLES_PER_CITY = 840;
-const TOTAL_POLLUTION_PARTICLES = PARTICLES_PER_CITY * CITY_IDS.length; // 2,520 particles (~2,500)
-const DISPERSION_PARTICLE_QUOTA = 240; // Haiphong particles streaming to Hanoi in Ch3
+const TOTAL_POLLUTION_PARTICLES = PARTICLES_PER_CITY * CITY_IDS.length; // 2,520 city storm particles
+const NEAR_FIELD_DUST_COUNT = 480; // Continuous close-up dust visible when zooming in
+const DISPERSION_PARTICLE_QUOTA = 240; // Haiphong particles streaming to Hanoi in Ch3 & 05/2023 Timelapse
 const MAX_TOWER_HEIGHT = 6.7;
 const MIN_TOWER_HEIGHT = 1.15;
+
+type TimelapseSpeed = 1 | 2 | 4;
+const TIMELAPSE_SPEED_MS: Record<TimelapseSpeed, number> = {
+  1: 780,
+  2: 400,
+  4: 200,
+};
+
+interface ActiveStageVisualState {
+  id: string;
+  spectrumMode: ParticleSpectrumMode;
+  dispersionActive: boolean;
+  snapshots: Record<CityId, CityTowerSnapshot>;
+  accentHex: string;
+}
 
 function heightNormToUnits(norm: number): number {
   return MIN_TOWER_HEIGHT + Math.max(0, Math.min(1, norm)) * (MAX_TOWER_HEIGHT - MIN_TOWER_HEIGHT);
@@ -135,15 +158,23 @@ export function Stage3DScene({
   });
 
   const chapters = useMemo(() => buildStoryChapters(bundle), [bundle]);
+  const timelapseFrames = useMemo(() => buildTimelapseFrames(bundle), [bundle]);
+
   const [chapterId, setChapterId] = useState<StoryChapterId>(initialChapter);
-  // Always launch 3D Storytelling alive and continuously moving (with explicit Pause button)
-  const [motionPaused, setMotionPaused] = useState(false);
+  // 360° camera auto-orbit (default ON); particle/dust animations ALWAYS run continuously!
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [timelapseMode, setTimelapseMode] = useState(false);
+  const [timelapsePlaying, setTimelapsePlaying] = useState(false);
+  const [timelapseIdx, setTimelapseIdx] = useState(0);
+  const [timelapseSpeed, setTimelapseSpeed] = useState<TimelapseSpeed>(1);
   const [webglError, setWebglError] = useState(false);
   const [cameraNonce, setCameraNonce] = useState(0);
   const [chapterAnnouncement, setChapterAnnouncement] = useState('');
 
   // Sync external chapter jumps (e.g. from Data Lab or Command Palette)
   useEffect(() => {
+    setTimelapseMode(false);
+    setTimelapsePlaying(false);
     setChapterId(initialChapter);
     setCameraNonce((n) => n + 1);
   }, [initialChapter]);
@@ -153,8 +184,62 @@ export function Stage3DScene({
     [chapters, chapterId],
   );
 
+  const safeTimelapseIdx =
+    timelapseFrames.length > 0
+      ? Math.max(0, Math.min(timelapseIdx, timelapseFrames.length - 1))
+      : 0;
+  const activeTimelapseFrame = timelapseFrames[safeTimelapseIdx] ?? null;
+
+  // Unified visual state driving 3D towers, dust storms, and floating pins (Chapter OR Time-Lapse)
+  const activeVisualState = useMemo<ActiveStageVisualState>(() => {
+    if (timelapseMode && activeTimelapseFrame) {
+      return {
+        id: `timelapse-${activeTimelapseFrame.ym}`,
+        spectrumMode: activeTimelapseFrame.dispersionActive
+          ? 'dispersion'
+          : 'aqi',
+        dispersionActive: activeTimelapseFrame.dispersionActive,
+        snapshots: activeTimelapseFrame.snapshots,
+        accentHex: getAqiStyle(activeTimelapseFrame.dominantAqi).hex,
+      };
+    }
+    return {
+      id: activeChapter.id,
+      spectrumMode: activeChapter.spectrumMode,
+      dispersionActive: activeChapter.dispersionActive,
+      snapshots: activeChapter.snapshots,
+      accentHex: activeChapter.heroAccentHex,
+    };
+  }, [timelapseMode, activeTimelapseFrame, activeChapter]);
+
+  // Timelapse 43-month continuous playback loop
+  useEffect(() => {
+    if (
+      !timelapseMode ||
+      !timelapsePlaying ||
+      suspended ||
+      timelapseFrames.length <= 1
+    ) {
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      setTimelapseIdx((prev) => (prev + 1) % timelapseFrames.length);
+    }, TIMELAPSE_SPEED_MS[timelapseSpeed]);
+
+    return () => window.clearInterval(timer);
+  }, [
+    timelapseMode,
+    timelapsePlaying,
+    timelapseSpeed,
+    suspended,
+    timelapseFrames.length,
+  ]);
+
   const selectChapter = useCallback(
     (nextId: StoryChapterId) => {
+      setTimelapseMode(false);
+      setTimelapsePlaying(false);
       setChapterId(nextId);
       setCameraNonce((n) => n + 1);
       const next = chapters.find((c) => c.id === nextId);
@@ -165,7 +250,56 @@ export function Stage3DScene({
     [chapters],
   );
 
-  // Keyboard chapter navigation: ArrowLeft / ArrowRight (disabled while CV/Game overlay is active)
+  const toggleTimelapsePlayback = useCallback(() => {
+    if (timelapseFrames.length === 0) return;
+    if (!timelapseMode) {
+      setTimelapseMode(true);
+      setTimelapsePlaying(true);
+      setChapterAnnouncement('Đã bật trình phát Time-Lapse 3D 2022–2026.');
+      return;
+    }
+    setTimelapsePlaying((prev) => {
+      const next = !prev;
+      setChapterAnnouncement(
+        next ? 'Đang phát Time-Lapse 3D.' : 'Đã tạm dừng Time-Lapse 3D.',
+      );
+      return next;
+    });
+  }, [timelapseFrames.length, timelapseMode]);
+
+  const jumpTimelapseYm = useCallback(
+    (ym: string) => {
+      const foundIdx = timelapseFrames.findIndex((f) => f.ym === ym);
+      if (foundIdx >= 0) {
+        setTimelapseMode(true);
+        setTimelapsePlaying(false);
+        setTimelapseIdx(foundIdx);
+        setChapterAnnouncement(
+          `Time-Lapse 3D: ${timelapseFrames[foundIdx].monthLabelVi}`,
+        );
+      }
+    },
+    [timelapseFrames],
+  );
+
+  const stepTimelapseMonth = useCallback(
+    (delta: -1 | 1) => {
+      if (timelapseFrames.length === 0) return;
+      setTimelapseMode(true);
+      setTimelapsePlaying(false);
+      setTimelapseIdx((prev) => {
+        const next =
+          (prev + delta + timelapseFrames.length) % timelapseFrames.length;
+        setChapterAnnouncement(
+          `Time-Lapse 3D: ${timelapseFrames[next].monthLabelVi}`,
+        );
+        return next;
+      });
+    },
+    [timelapseFrames],
+  );
+
+  // Keyboard navigation: ArrowLeft / ArrowRight (Chapters or Timelapse months), Space/T (Timelapse)
   useEffect(() => {
     if (suspended) {
       return;
@@ -183,37 +317,55 @@ export function Stage3DScene({
 
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        setChapterId((prev) => {
-          const nextId = stepChapterId(prev, 1);
-          const next = chapters.find((c) => c.id === nextId);
-          if (next) {
-            setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
-          }
-          return nextId;
-        });
-        setCameraNonce((n) => n + 1);
+        if (timelapseMode) {
+          stepTimelapseMonth(1);
+        } else {
+          setChapterId((prev) => {
+            const nextId = stepChapterId(prev, 1);
+            const next = chapters.find((c) => c.id === nextId);
+            if (next) {
+              setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
+            }
+            return nextId;
+          });
+          setCameraNonce((n) => n + 1);
+        }
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        setChapterId((prev) => {
-          const nextId = stepChapterId(prev, -1);
-          const next = chapters.find((c) => c.id === nextId);
-          if (next) {
-            setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
-          }
-          return nextId;
-        });
-        setCameraNonce((n) => n + 1);
+        if (timelapseMode) {
+          stepTimelapseMonth(-1);
+        } else {
+          setChapterId((prev) => {
+            const nextId = stepChapterId(prev, -1);
+            const next = chapters.find((c) => c.id === nextId);
+            if (next) {
+              setChapterAnnouncement(`Chương ${next.index + 1}: ${next.title}`);
+            }
+            return nextId;
+          });
+          setCameraNonce((n) => n + 1);
+        }
+      } else if (event.key.toLowerCase() === 't') {
+        event.preventDefault();
+        toggleTimelapsePlayback();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [chapters, suspended]);
+  }, [
+    chapters,
+    stepTimelapseMonth,
+    suspended,
+    timelapseMode,
+    toggleTimelapsePlayback,
+  ]);
 
   // Mutable refs read inside WebGL animation loop without recreating Three.js
-  const activeChapterRef = useRef(activeChapter);
-  const pausedRef = useRef(motionPaused);
+  const activeVisualRef = useRef(activeVisualState);
+  const autoRotateRef = useRef(autoRotate);
   const suspendedRef = useRef(suspended);
+  const zoomActionRef = useRef<((factor: number) => void) | null>(null);
   const renderLoopControlRef = useRef<{
     pause: () => void;
     resume: () => void;
@@ -228,8 +380,8 @@ export function Stage3DScene({
     target: new THREE.Vector3(...activeChapter.cameraTarget),
   });
 
-  activeChapterRef.current = activeChapter;
-  pausedRef.current = motionPaused;
+  activeVisualRef.current = activeVisualState;
+  autoRotateRef.current = autoRotate;
   suspendedRef.current = suspended;
 
   // Hard pause / resume the Three.js RAF loop whenever Webcam AR or N95 overlay opens/closes
@@ -242,12 +394,15 @@ export function Stage3DScene({
   }, [suspended]);
 
   useEffect(() => {
+    if (timelapseMode) {
+      return;
+    }
     flyRequestRef.current = {
       active: true,
       pos: new THREE.Vector3(...activeChapter.cameraPos),
       target: new THREE.Vector3(...activeChapter.cameraTarget),
     };
-  }, [activeChapter, cameraNonce]);
+  }, [activeChapter, cameraNonce, timelapseMode]);
 
   // Main Three.js 3D Hologram Engine with absolute cleanup on unmount
   useEffect(() => {
@@ -282,22 +437,37 @@ export function Stage3DScene({
     scene.fog = new THREE.FogExp2(0x050914, 0.0165);
 
     const camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 160);
-    camera.position.set(...activeChapterRef.current.cameraPos);
+    camera.position.set(...flyRequestRef.current.pos.toArray());
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.055;
     controls.maxPolarAngle = Math.PI * 0.47;
-    controls.minPolarAngle = 0.18;
-    controls.minDistance = 5.2;
+    controls.minPolarAngle = 0.14;
+    controls.minDistance = 2.6;
     controls.maxDistance = 30;
-    controls.target.set(...activeChapterRef.current.cameraTarget);
+    controls.target.set(...flyRequestRef.current.target.toArray());
     controls.update();
 
     const onControlStart = () => {
       flyRequestRef.current.active = false;
     };
     controls.addEventListener('start', onControlStart);
+
+    // Smooth programmatic zoom in/out helper keeping dust swirling vividly around the focus target
+    zoomActionRef.current = (factor: number) => {
+      const offset = camera.position.clone().sub(controls.target);
+      const nextDist = Math.max(
+        controls.minDistance,
+        Math.min(controls.maxDistance, offset.length() * factor),
+      );
+      offset.setLength(nextDist);
+      flyRequestRef.current = {
+        active: true,
+        pos: controls.target.clone().add(offset),
+        target: controls.target.clone(),
+      };
+    };
 
     // Atmospheric Lighting
     const hemiLight = new THREE.HemisphereLight('#7dd3fc', '#0b1120', 0.95);
@@ -417,6 +587,7 @@ export function Stage3DScene({
       blending: THREE.AdditiveBlending,
     });
     const skyStars = new THREE.Points(skyStarGeo, skyStarMat);
+    skyStars.frustumCulled = false;
     scene.add(skyStars);
 
     // Build 3 North-South Hologram City Towers + Area-Proportional Population Rings
@@ -448,7 +619,7 @@ export function Stage3DScene({
     }
 
     const cityRigs = {} as Record<CityId, CityRig>;
-    const initialSnaps = activeChapterRef.current.snapshots;
+    const initialSnaps = activeVisualRef.current.snapshots;
 
     for (const id of CITY_IDS) {
       const anchor = CITY_STAGE_POSITIONS[id];
@@ -731,16 +902,54 @@ export function Stage3DScene({
     pollutionGeo.setAttribute('color', colAttr);
 
     const pollutionMat = new THREE.PointsMaterial({
-      size: 0.24,
+      size: 0.25,
       map: glowTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.92,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const pollutionPoints = new THREE.Points(pollutionGeo, pollutionMat);
+    pollutionPoints.frustumCulled = false;
     scene.add(pollutionPoints);
+
+    // Close-up Near-Field Atmospheric Dust Cloud anchored around camera target so zooming in
+    // always reveals vivid, luminous dust motes drifting across the foreground and city towers
+    const nearDustPositions = new Float32Array(NEAR_FIELD_DUST_COUNT * 3);
+    const nearDustOffsets = new Float32Array(NEAR_FIELD_DUST_COUNT * 3);
+    const nearDustSpeeds = new Float32Array(NEAR_FIELD_DUST_COUNT);
+    const nearDustPhases = new Float32Array(NEAR_FIELD_DUST_COUNT);
+    for (let i = 0; i < NEAR_FIELD_DUST_COUNT; i++) {
+      const ox = (Math.random() - 0.5) * 11.5;
+      const oy = (Math.random() - 0.25) * 6.5;
+      const oz = (Math.random() - 0.5) * 11.5;
+      nearDustOffsets[i * 3] = ox;
+      nearDustOffsets[i * 3 + 1] = oy;
+      nearDustOffsets[i * 3 + 2] = oz;
+      nearDustPositions[i * 3] = ox;
+      nearDustPositions[i * 3 + 1] = oy;
+      nearDustPositions[i * 3 + 2] = oz;
+      nearDustSpeeds[i] = 0.45 + Math.random() * 0.95;
+      nearDustPhases[i] = Math.random() * Math.PI * 2;
+    }
+    const nearDustGeo = new THREE.BufferGeometry();
+    const nearDustPosAttr = new THREE.BufferAttribute(nearDustPositions, 3);
+    nearDustPosAttr.setUsage(THREE.DynamicDrawUsage);
+    nearDustGeo.setAttribute('position', nearDustPosAttr);
+    const nearDustMat = new THREE.PointsMaterial({
+      size: 0.14,
+      map: glowTex,
+      color: new THREE.Color(activeVisualRef.current.accentHex),
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const nearDustPoints = new THREE.Points(nearDustGeo, nearDustMat);
+    nearDustPoints.frustumCulled = false;
+    scene.add(nearDustPoints);
+    const nearDustTargetCol = new THREE.Color(activeVisualRef.current.accentHex);
 
     // Responsive ResizeObserver
     const resizeObserver = new ResizeObserver(() => {
@@ -793,42 +1002,39 @@ export function Stage3DScene({
       const dt = Math.min((now - lastNow) / 1000, 0.05);
       lastNow = now;
 
-      const isPaused = pausedRef.current;
-      if (!isPaused) {
-        elapsed += dt;
-      }
+      // Dust, rings, towers & streamlines ALWAYS animate continuously by default
+      elapsed += dt;
 
-      const chapter = activeChapterRef.current;
+      const visual = activeVisualRef.current;
 
-      // Smooth camera interpolation (lerp) between chapters
+      // Smooth camera interpolation (lerp) on chapter switch / zoom / city pin focus
       if (flyRequestRef.current.active) {
-        const lerpAlpha = isPaused ? 0.24 : 0.068;
-        camera.position.lerp(flyRequestRef.current.pos, lerpAlpha);
-        controls.target.lerp(flyRequestRef.current.target, lerpAlpha);
+        camera.position.lerp(flyRequestRef.current.pos, 0.075);
+        controls.target.lerp(flyRequestRef.current.target, 0.075);
         if (
           camera.position.distanceTo(flyRequestRef.current.pos) < 0.05 &&
           controls.target.distanceTo(flyRequestRef.current.target) < 0.05
         ) {
           flyRequestRef.current.active = false;
         }
-      } else if (!isPaused) {
+      } else if (autoRotateRef.current) {
         controls.autoRotate = true;
-        controls.autoRotateSpeed = chapter.id === 'overview' ? 0.56 : 0.34;
+        controls.autoRotateSpeed = visual.id === 'overview' ? 0.62 : 0.42;
       } else {
         controls.autoRotate = false;
       }
 
       controls.update();
 
-      // Smoothly blend Chapter 3 HP -> HN dispersion plume
-      const targetDispersion = chapter.dispersionActive ? 1 : 0;
+      // Smoothly blend Hải Phòng -> Hà Nội dispersion plume (Ch3 or 2023-05 Timelapse)
+      const targetDispersion = visual.dispersionActive ? 1 : 0;
       dispersionBlend += (targetDispersion - dispersionBlend) * 0.08;
       dispersionLineMat.opacity =
         0.1 + dispersionBlend * (0.58 + Math.sin(elapsed * 4.2) * 0.16);
       nsArcLineMat.opacity =
-        chapter.spectrumMode === 'no2-amber-red' ? 0.34 : 0.22;
+        visual.spectrumMode === 'no2-amber-red' ? 0.34 : 0.22;
       nsArcLineMat.color.set(
-        chapter.spectrumMode === 'no2-amber-red' ? '#fb923c' : '#38bdf8',
+        visual.spectrumMode === 'no2-amber-red' ? '#fb923c' : '#38bdf8',
       );
 
       const viewW = container.clientWidth;
@@ -837,14 +1043,14 @@ export function Stage3DScene({
       // Update 3 hologram city towers & population rings
       for (const id of CITY_IDS) {
         const rig = cityRigs[id];
-        const snap = chapter.snapshots[id];
+        const snap = visual.snapshots[id];
         const targetH = heightNormToUnits(snap.heightNorm);
         targetCol.set(snap.accentHex);
 
-        rig.currentHeight += (targetH - rig.currentHeight) * 0.085;
-        rig.currentColor.lerp(targetCol, 0.09);
+        rig.currentHeight += (targetH - rig.currentHeight) * 0.095;
+        rig.currentColor.lerp(targetCol, 0.1);
         rig.currentIntensity +=
-          (snap.particleIntensity - rig.currentIntensity) * 0.08;
+          (snap.particleIntensity - rig.currentIntensity) * 0.09;
 
         rig.coreMesh.scale.y = rig.currentHeight;
         rig.shellMesh.scale.y = rig.currentHeight + 0.22;
@@ -856,7 +1062,7 @@ export function Stage3DScene({
         rig.coreMat.emissiveIntensity =
           1.12 +
           focusBoost * 0.72 +
-          (!isPaused ? Math.sin(elapsed * 2.4 + (id === 'Haiphong' ? 1.2 : 0)) * 0.2 : 0);
+          Math.sin(elapsed * 2.4 + (id === 'Haiphong' ? 1.2 : 0)) * 0.2;
 
         rig.shellMat.color.copy(rig.currentColor);
         rig.shellMat.emissive.copy(rig.currentColor);
@@ -872,7 +1078,7 @@ export function Stage3DScene({
         rig.light.intensity = 3.4 + rig.currentIntensity * 6.4 * focusBoost;
 
         // Population rings emphasize clearly in Chapter 1 (Nghịch lý dân số)
-        const popEmphasis = chapter.id === 'overview' ? 1.0 : 0.58;
+        const popEmphasis = visual.id === 'overview' ? 1.0 : 0.58;
         rig.popDiscMat.opacity = 0.09 + popEmphasis * 0.11;
         rig.popRingMat.opacity = 0.45 + popEmphasis * 0.45;
 
@@ -890,19 +1096,17 @@ export function Stage3DScene({
         rig.baselineRing.visible = rig.currentBaselineOpacity > 0.02;
 
         rig.haloRing.position.y = rig.currentHeight + 0.52;
-        if (!isPaused) {
-          rig.haloRing.rotation.z = elapsed * (0.55 + rig.currentIntensity * 0.6);
-          rig.popTicksGroup.rotation.y =
-            elapsed * (id === 'Ho Chi Minh City' ? -0.14 : 0.18);
+        rig.haloRing.rotation.z = elapsed * (0.55 + rig.currentIntensity * 0.6);
+        rig.popTicksGroup.rotation.y =
+          elapsed * (id === 'Ho Chi Minh City' ? -0.14 : 0.18);
 
-          const phaseOffset =
-            id === 'Haiphong' ? 0.33 : id === 'Ho Chi Minh City' ? 0.66 : 0;
-          const pulseCycle =
-            (elapsed * (0.45 + rig.currentIntensity * 0.45) + phaseOffset) % 1;
-          const pulseScale = 1 + pulseCycle * (0.7 + rig.currentIntensity * 1.15);
-          rig.pulseRing.scale.set(pulseScale, pulseScale, 1);
-          rig.pulseMat.opacity = (1 - pulseCycle) * (0.4 + focusBoost * 0.25);
-        }
+        const phaseOffset =
+          id === 'Haiphong' ? 0.33 : id === 'Ho Chi Minh City' ? 0.66 : 0;
+        const pulseCycle =
+          (elapsed * (0.45 + rig.currentIntensity * 0.45) + phaseOffset) % 1;
+        const pulseScale = 1 + pulseCycle * (0.7 + rig.currentIntensity * 1.15);
+        rig.pulseRing.scale.set(pulseScale, pulseScale, 1);
+        rig.pulseMat.opacity = (1 - pulseCycle) * (0.4 + focusBoost * 0.25);
 
         // Project 3D crown position to 2D floating HUD pin
         const el = labelRefs.current[id];
@@ -941,13 +1145,16 @@ export function Stage3DScene({
       }
 
       // Update unified 2,520 pollution particles (density, flight speed, color & HP->HN plume)
-      const isNo2Spectrum = chapter.spectrumMode === 'no2-amber-red';
+      const isNo2Spectrum = visual.spectrumMode === 'no2-amber-red';
       const maxCityIntensity = Math.max(
         cityRigs.Hanoi.currentIntensity,
         cityRigs.Haiphong.currentIntensity,
         cityRigs['Ho Chi Minh City'].currentIntensity,
       );
-      pollutionMat.size = 0.2 + maxCityIntensity * 0.14;
+      const camDist = camera.position.distanceTo(controls.target);
+      const closeZoomFactor = Math.max(0, Math.min(1, (11 - camDist) / 7.5));
+      pollutionMat.size =
+        0.22 + maxCityIntensity * 0.14 - closeZoomFactor * 0.04;
 
       for (let i = 0; i < TOTAL_POLLUTION_PARTICLES; i++) {
         const cIdx = pCityIdx[i];
@@ -958,26 +1165,24 @@ export function Stage3DScene({
         const slot = pSlotNorm[i];
         const localIdx = i - cIdx * PARTICLES_PER_CITY;
 
-        // Concentration-driven particle density (low concentration -> fewer active visible particles)
-        const activeDensityCutoff = 0.22 + intensity * 0.78;
+        // Concentration-driven particle density (keep crisp floor so zoomed towers always look alive)
+        const activeDensityCutoff = 0.34 + intensity * 0.66;
         const densityFade =
           slot <= activeDensityCutoff
             ? 1.0
             : Math.max(0, 1 - (slot - activeDensityCutoff) * 7.5);
 
         // Concentration-driven flight velocity
-        const speedFactor = (0.38 + intensity * 1.95) * pSpeedSeed[i];
+        const speedFactor = (0.45 + intensity * 1.95) * pSpeedSeed[i];
 
-        // Chapter 3: Dedicated Hải Phòng -> Hà Nội dispersion plume particles
+        // Dedicated Hải Phòng -> Hà Nội dispersion plume particles (Ch3 & 05/2023 Timelapse)
         const isDispersionParticle =
           cIdx === 1 && localIdx < DISPERSION_PARTICLE_QUOTA && dispersionBlend > 0.04;
 
         if (isDispersionParticle) {
           let t = pHeightNorm[i];
-          if (!isPaused) {
-            t = (t + dt * (0.28 + pSpeedSeed[i] * 0.18)) % 1;
-            pHeightNorm[i] = t;
-          }
+          t = (t + dt * (0.28 + pSpeedSeed[i] * 0.18)) % 1;
+          pHeightNorm[i] = t;
 
           dispersionCurve.getPointAt(t, plumeVec);
           const swirlX =
@@ -989,7 +1194,6 @@ export function Stage3DScene({
           const plumeY = plumeVec.y + pPlumeOffset[i * 2 + 1] * 0.5 + swirlY;
           const plumeZ = plumeVec.z + pPlumeOffset[i * 2] * 0.35;
 
-          // Blend smoothly from Haiphong orbit into HP->HN plume stream
           const orbitAngle = pBaseAngle[i] + elapsed * speedFactor;
           const orbitR = 0.65 + pRadiusNorm[i] * 1.2;
           const orbitX = anchor.x + Math.cos(orbitAngle) * orbitR;
@@ -1013,13 +1217,10 @@ export function Stage3DScene({
           continue;
         }
 
-        // Standard orbital & updraft pollution cloud around each city hologram
-        let hNorm = pHeightNorm[i];
-        if (!isPaused) {
-          hNorm += dt * (0.08 + intensity * 0.22) * pSpeedSeed[i];
-          if (hNorm > 1) hNorm -= 1;
-          pHeightNorm[i] = hNorm;
-        }
+        // Standard orbital & updraft pollution cloud around each city hologram (always flying!)
+        let hNorm = pHeightNorm[i] + dt * (0.1 + intensity * 0.24) * pSpeedSeed[i];
+        if (hNorm > 1) hNorm -= 1;
+        pHeightNorm[i] = hNorm;
 
         const angle =
           pBaseAngle[i] +
@@ -1034,7 +1235,6 @@ export function Stage3DScene({
         particlePositions[i * 3 + 2] = anchor.z + Math.sin(angle) * r;
 
         if (isNo2Spectrum) {
-          // Chapter 4 NO2 amber-orange-red spectrum (intensifies toward crimson on TP.HCM)
           const heatMix = Math.min(1, intensity * 0.85 + hNorm * 0.25);
           scratchCol.copy(no2WarmAmber).lerp(no2HotCrimson, heatMix);
         } else {
@@ -1050,9 +1250,38 @@ export function Stage3DScene({
       posAttr.needsUpdate = true;
       colAttr.needsUpdate = true;
 
-      if (!isPaused) {
-        skyStars.rotation.y = elapsed * 0.006;
+      // Continuous Close-Up Near-Field Floating Dust orbiting around controls.target
+      // Guarantees rich floating dust visible right across the lens whenever user zooms in!
+      nearDustTargetCol.set(visual.accentHex);
+      nearDustMat.color.lerp(nearDustTargetCol, 0.06);
+      nearDustMat.opacity = 0.42 + closeZoomFactor * 0.42;
+      nearDustMat.size = 0.12 + closeZoomFactor * 0.08;
+      const tx = controls.target.x;
+      const ty = controls.target.y;
+      const tz = controls.target.z;
+      for (let i = 0; i < NEAR_FIELD_DUST_COUNT; i++) {
+        let ox = nearDustOffsets[i * 3] + dt * nearDustSpeeds[i] * 0.75;
+        let oy =
+          nearDustOffsets[i * 3 + 1] +
+          Math.sin(elapsed * 1.35 + nearDustPhases[i]) * dt * 0.42;
+        let oz =
+          nearDustOffsets[i * 3 + 2] +
+          Math.cos(elapsed * 0.95 + nearDustPhases[i]) * dt * 0.3;
+        if (ox > 5.75) ox = -5.75;
+        if (oy > 4.9) oy = -1.6;
+        else if (oy < -1.6) oy = 4.9;
+        if (oz > 5.75) oz = -5.75;
+        else if (oz < -5.75) oz = 5.75;
+        nearDustOffsets[i * 3] = ox;
+        nearDustOffsets[i * 3 + 1] = oy;
+        nearDustOffsets[i * 3 + 2] = oz;
+        nearDustPositions[i * 3] = tx + ox;
+        nearDustPositions[i * 3 + 1] = Math.max(0.35, ty + oy);
+        nearDustPositions[i * 3 + 2] = tz + oz;
       }
+      nearDustPosAttr.needsUpdate = true;
+
+      skyStars.rotation.y = elapsed * 0.008;
 
       renderer.render(scene, camera);
     };
@@ -1106,9 +1335,34 @@ export function Stage3DScene({
   }, []);
 
   const handleCityPinClick = (id: CityId) => {
+    if (timelapseMode) {
+      // Zoom smoothly onto the selected city tower while keeping Time-Lapse & dust running!
+      const anchor = CITY_STAGE_POSITIONS[id];
+      flyRequestRef.current = {
+        active: true,
+        pos: new THREE.Vector3(anchor.x + 3.6, 4.3, anchor.z + 5.2),
+        target: new THREE.Vector3(anchor.x, 2.2, anchor.z),
+      };
+      return;
+    }
     const targetChapter: StoryChapterId =
       id === 'Hanoi' ? 'hanoi' : id === 'Haiphong' ? 'haiphong' : 'hcmc';
     selectChapter(targetChapter);
+  };
+
+  const handleResetCamera = () => {
+    const camPos = timelapseMode
+      ? ([12.4, 9.6, 12.6] as const)
+      : activeChapter.cameraPos;
+    const camTarget = timelapseMode
+      ? ([0.2, 2.0, -0.2] as const)
+      : activeChapter.cameraTarget;
+    flyRequestRef.current = {
+      active: true,
+      pos: new THREE.Vector3(...camPos),
+      target: new THREE.Vector3(...camTarget),
+    };
+    setCameraNonce((n) => n + 1);
   };
 
   return (
@@ -1144,9 +1398,9 @@ export function Stage3DScene({
       {/* Projected 3D-to-2D Floating City Hologram Pins */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {CITY_IDS.map((id) => {
-          const snap = activeChapter.snapshots[id];
+          const snap = activeVisualState.snapshots[id];
           const pinGlow =
-            activeChapter.spectrumMode === 'no2-amber-red'
+            activeVisualState.spectrumMode === 'no2-amber-red'
               ? 'rgba(249, 115, 22, 0.42)'
               : getAqiStyle(snap.aqi).glowRgba;
 
@@ -1197,77 +1451,159 @@ export function Stage3DScene({
         })}
       </div>
 
-      {/* Top HUD Overlay: Left Hero Storytelling Card + Right Controls & AudioSonifier */}
+      {/* Top HUD Overlay: Left Narrative / Timelapse Card + Right 360° Controls & Timelapse Dock */}
       <div className="pointer-events-none absolute top-3 right-3 left-3 z-10 flex flex-wrap items-start justify-between gap-2.5 2xl:top-5 2xl:right-6 2xl:left-6 2xl:gap-3">
-        {/* Top-Left: Chapter Narrative & Hero Number Card */}
+        {/* Top-Left: Chapter Narrative OR Live 43-Month Timelapse Summary Card */}
         <article
-          aria-label={`Chương ${activeChapter.index + 1}: ${activeChapter.title}`}
+          aria-label={
+            timelapseMode && activeTimelapseFrame
+              ? `Time-Lapse 3D ${activeTimelapseFrame.monthLabelVi}`
+              : `Chương ${activeChapter.index + 1}: ${activeChapter.title}`
+          }
           className="glass-panel pointer-events-auto w-full max-w-[388px] rounded-2xl p-3 sm:p-3.5 2xl:max-w-[444px] 2xl:p-5"
         >
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
-            <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              CHƯƠNG {activeChapter.chapterCode}
-            </span>
-            <span
-              className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5"
-              style={{
-                color: activeChapter.heroAccentHex,
-                borderColor: `${activeChapter.heroAccentHex}55`,
-                backgroundColor: `${activeChapter.heroAccentHex}18`,
-              }}
-            >
-              {activeChapter.dispersionActive && (
-                <Flame className="h-3 w-3" aria-hidden="true" />
-              )}
-              {activeChapter.badgeLabel}
-            </span>
-          </div>
-
-          <h2 className="mt-1.5 text-sm font-bold tracking-tight text-slate-50 2xl:mt-2 2xl:text-lg">
-            {activeChapter.title}
-          </h2>
-
-          {/* Hero Number Display */}
-          <div className="mt-2 flex items-baseline gap-2 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3 py-2 2xl:mt-2.5 2xl:gap-2.5 2xl:px-3.5 2xl:py-2.5">
-            <span
-              className="font-mono text-2xl font-extrabold tracking-tight tabular-nums 2xl:text-3xl"
-              style={{ color: activeChapter.heroAccentHex }}
-            >
-              {activeChapter.heroValue}
-            </span>
-            <div className="min-w-0">
-              <div className="font-mono text-[11px] font-semibold text-slate-200">
-                {activeChapter.heroUnit}
-              </div>
-              <div className="text-[10px] leading-snug text-slate-400 2xl:text-[11px]">
-                {activeChapter.heroCaption}
-              </div>
-            </div>
-          </div>
-
-          <p className="mt-2 hidden text-[11px] leading-relaxed text-slate-300 sm:block 2xl:mt-2.5 2xl:text-xs">
-            {activeChapter.summary}
-          </p>
-
-          {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
-          <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
-            {activeChapter.stats.map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-xl border border-slate-800/80 bg-slate-950/65 px-2 py-1.5 2xl:px-2.5"
-              >
-                <div className="truncate text-[10px] text-slate-400">
-                  {stat.label}
-                </div>
-                <div
-                  className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums 2xl:text-[11px] ${getStatToneClass(stat.tone)}`}
+          {timelapseMode && activeTimelapseFrame ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
+                <span className="inline-flex items-center gap-1 rounded-md border border-[#7EE0A3]/45 bg-[#7EE0A3]/15 px-2 py-0.5 text-[#7EE0A3]">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  TIME-LAPSE · {safeTimelapseIdx + 1}/{timelapseFrames.length}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5"
+                  style={{
+                    color: activeVisualState.accentHex,
+                    borderColor: `${activeVisualState.accentHex}55`,
+                    backgroundColor: `${activeVisualState.accentHex}18`,
+                  }}
                 >
-                  {stat.value}
+                  {activeTimelapseFrame.dispersionActive && (
+                    <Flame className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {timelapsePlaying ? 'ĐANG PHÁT' : 'TẠM DỪNG'} · {timelapseSpeed}×
+                </span>
+              </div>
+
+              <h2 className="mt-1.5 text-sm font-bold tracking-tight text-slate-50 2xl:mt-2 2xl:text-lg">
+                Diễn biến 3D {activeTimelapseFrame.monthLabelVi}
+              </h2>
+
+              <div className="mt-2 flex items-baseline gap-2 rounded-xl border border-white/[0.09] bg-[#0B0D0F]/75 px-3 py-2 2xl:mt-2.5 2xl:gap-2.5 2xl:px-3.5 2xl:py-2.5">
+                <span
+                  className="font-mono text-2xl font-extrabold tracking-tight tabular-nums 2xl:text-3xl"
+                  style={{ color: activeVisualState.accentHex }}
+                >
+                  {formatViNumber(activeTimelapseFrame.dominantAqi, 1)}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-mono text-[11px] font-semibold text-slate-200">
+                    Đỉnh tháng ·{' '}
+                    {CITY_BRAND_COLORS[activeTimelapseFrame.dominantCity].nameVi}
+                  </div>
+                  <div className="text-[10px] leading-snug text-slate-400 2xl:text-[11px]">
+                    {getAqiStyle(activeTimelapseFrame.dominantAqi).labelVi} · Bấm ghim đô thị để zoom cận cảnh
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
+
+              {activeTimelapseFrame.eventHighlight && (
+                <p className="mt-2 hidden text-[11px] leading-relaxed text-amber-200/90 sm:block 2xl:mt-2.5 2xl:text-xs">
+                  {activeTimelapseFrame.eventHighlight}
+                </p>
+              )}
+
+              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-white/[0.08] pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
+                {CITY_IDS.map((id) => {
+                  const snap = activeTimelapseFrame.snapshots[id];
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => handleCityPinClick(id)}
+                      className="cursor-pointer rounded-xl border border-white/[0.08] bg-[#0B0D0F]/65 px-2 py-1.5 text-left transition-colors hover:border-white/25 2xl:px-2.5"
+                    >
+                      <div className="truncate text-[10px] text-slate-400">
+                        {snap.nameVi}
+                      </div>
+                      <div
+                        className="mt-0.5 font-mono text-[11px] font-bold tabular-nums"
+                        style={{ color: snap.accentHex }}
+                      >
+                        AQI {formatViNumber(snap.aqi, 1)}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-semibold tracking-wide">
+                <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  CHƯƠNG {activeChapter.chapterCode}
+                </span>
+                <span
+                  className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5"
+                  style={{
+                    color: activeChapter.heroAccentHex,
+                    borderColor: `${activeChapter.heroAccentHex}55`,
+                    backgroundColor: `${activeChapter.heroAccentHex}18`,
+                  }}
+                >
+                  {activeChapter.dispersionActive && (
+                    <Flame className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {activeChapter.badgeLabel}
+                </span>
+              </div>
+
+              <h2 className="mt-1.5 text-sm font-bold tracking-tight text-slate-50 2xl:mt-2 2xl:text-lg">
+                {activeChapter.title}
+              </h2>
+
+              {/* Hero Number Display */}
+              <div className="mt-2 flex items-baseline gap-2 rounded-xl border border-slate-800/90 bg-slate-950/75 px-3 py-2 2xl:mt-2.5 2xl:gap-2.5 2xl:px-3.5 2xl:py-2.5">
+                <span
+                  className="font-mono text-2xl font-extrabold tracking-tight tabular-nums 2xl:text-3xl"
+                  style={{ color: activeChapter.heroAccentHex }}
+                >
+                  {activeChapter.heroValue}
+                </span>
+                <div className="min-w-0">
+                  <div className="font-mono text-[11px] font-semibold text-slate-200">
+                    {activeChapter.heroUnit}
+                  </div>
+                  <div className="text-[10px] leading-snug text-slate-400 2xl:text-[11px]">
+                    {activeChapter.heroCaption}
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-2 hidden text-[11px] leading-relaxed text-slate-300 sm:block 2xl:mt-2.5 2xl:text-xs">
+                {activeChapter.summary}
+              </p>
+
+              {/* 3 Chapter Data KPIs read directly from air_quality_bundle.json */}
+              <div className="mt-2.5 hidden grid-cols-3 gap-1.5 border-t border-slate-800/80 pt-2.5 sm:grid 2xl:mt-3 2xl:gap-2 2xl:pt-3">
+                {activeChapter.stats.map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="rounded-xl border border-slate-800/80 bg-slate-950/65 px-2 py-1.5 2xl:px-2.5"
+                  >
+                    <div className="truncate text-[10px] text-slate-400">
+                      {stat.label}
+                    </div>
+                    <div
+                      className={`mt-0.5 font-mono text-[10px] font-bold tabular-nums 2xl:text-[11px] ${getStatToneClass(stat.tone)}`}
+                    >
+                      {stat.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
 
           {/* Population Scale Legend (8.05M - 2.63M - 14.00M) */}
           <div className="mt-2.5 hidden flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[10px] text-slate-400 sm:flex">
@@ -1277,7 +1613,7 @@ export function Stage3DScene({
             </span>
             <div className="flex items-center gap-2.5 font-mono tabular-nums">
               {CITY_IDS.map((id) => {
-                const snap = activeChapter.snapshots[id];
+                const snap = activeVisualState.snapshots[id];
                 return (
                   <button
                     key={id}
@@ -1301,56 +1637,228 @@ export function Stage3DScene({
           </div>
         </article>
 
-        {/* Top-Right Stack: Motion/Camera Toolbar + AudioSonifier */}
+        {/* Top-Right Stack: 360° Spin + Zoom Controls + 43-Month 3D Time-Lapse Dock */}
         <div className="flex flex-col items-end gap-2.5">
           <div className="glass-panel pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl p-1.5">
             <span className="hidden items-center gap-1 px-2 font-mono text-[10px] text-slate-400 sm:inline-flex">
-              <Wind className="h-3 w-3 text-sky-400" aria-hidden="true" />
-              {formatViNumber(TOTAL_POLLUTION_PARTICLES, 0)} hạt 3D
+              <Wind className="h-3 w-3 text-[#7EE0A3]" aria-hidden="true" />
+              {formatViNumber(
+                TOTAL_POLLUTION_PARTICLES + NEAR_FIELD_DUST_COUNT,
+                0,
+              )}{' '}
+              hạt bụi
             </span>
 
+            {/* 360° Auto-Orbit Toggle (replaces old Pause 3D — dust & models ALWAYS stay animated!) */}
             <button
               type="button"
-              onClick={() => setMotionPaused((p) => !p)}
-              aria-pressed={motionPaused}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-sky-500/50 hover:text-sky-200 focus-visible:outline-2 focus-visible:outline-sky-400"
+              onClick={() => setAutoRotate((v) => !v)}
+              aria-pressed={autoRotate}
+              className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+                autoRotate
+                  ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/20 text-[#7EE0A3]'
+                  : 'border-white/[0.12] bg-[#0B0D0F]/85 text-slate-200 hover:border-white/30 hover:text-white'
+              }`}
             >
-              {motionPaused ? (
-                <>
-                  <Play
-                    className="h-3.5 w-3.5 text-emerald-400"
-                    aria-hidden="true"
-                  />
-                  <span>Tiếp tục 3D</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                  <span>Tạm dừng 3D</span>
-                </>
-              )}
+              <Orbit
+                className={`h-3.5 w-3.5 ${autoRotate ? 'animate-spin' : ''}`}
+                style={autoRotate ? { animationDuration: '6s' } : undefined}
+                aria-hidden="true"
+              />
+              <span>Xoay 360°</span>
             </button>
+
+            {/* Quick Zoom In / Zoom Out buttons (keeps close-up dust flying vividly!) */}
+            <div className="inline-flex items-center gap-0.5 rounded-lg border border-white/[0.1] bg-[#0B0D0F]/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => zoomActionRef.current?.(0.72)}
+                aria-label="Phóng to vào mô hình 3D"
+                title="Zoom vào (hiệu ứng bụi bay cận cảnh)"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+              >
+                <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => zoomActionRef.current?.(1.35)}
+                aria-label="Thu nhỏ mô hình 3D"
+                title="Zoom ra"
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-slate-200 transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+              >
+                <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
 
             <button
               type="button"
-              onClick={() => setCameraNonce((n) => n + 1)}
-              title="Đặt lại góc quay camera của chương hiện tại"
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-900/90 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
+              onClick={handleResetCamera}
+              title="Đặt lại góc quay camera"
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#0B0D0F]/85 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white focus-visible:outline-2 focus-visible:outline-sky-400"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Đặt lại góc</span>
             </button>
+
+            {/* Compact mobile Time-Lapse toggle button */}
+            <button
+              type="button"
+              onClick={toggleTimelapsePlayback}
+              className={`inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold md:hidden ${
+                timelapseMode && timelapsePlaying
+                  ? 'border-[#7EE0A3]/60 bg-[#7EE0A3] text-[#0B0D0F]'
+                  : 'border-[#38BDF8]/45 bg-[#38BDF8]/15 text-sky-200'
+              }`}
+            >
+              {timelapseMode && timelapsePlaying ? (
+                <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>Time-Lapse</span>
+            </button>
           </div>
 
-          <div className="hidden md:block">
-            <AudioSonifier
-              bundle={bundle}
-              syncedAqi={activeChapter.defaultSonifierAqi}
-              syncedContext={activeChapter.defaultSonifierContext}
-              syncKey={activeChapter.id}
-              suspended={suspended}
-            />
-          </div>
+          {/* 3D Time-Lapse 2022–2026 Control Card (replaces deleted AQI Sonification!) */}
+          <section
+            aria-label="Trình phát Time-Lapse 3D 43 tháng (2022–2026)"
+            className="glass-panel pointer-events-auto hidden w-[328px] rounded-2xl p-3.5 md:block 2xl:w-[356px]"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#7EE0A3]/40 bg-[#7EE0A3]/15 text-[#7EE0A3]">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="whitespace-nowrap text-xs font-extrabold tracking-tight text-white">
+                    Time-Lapse 3D · 2022–2026
+                  </h3>
+                  <p className="font-mono text-[10px] text-neutral-400">
+                    {activeTimelapseFrame
+                      ? `${activeTimelapseFrame.monthLabelVi} · ${safeTimelapseIdx + 1}/${timelapseFrames.length} tháng`
+                      : '43 tháng quan trắc'}
+                  </p>
+                </div>
+              </div>
+
+              {timelapseMode && (
+                <button
+                  type="button"
+                  onClick={() => selectChapter(chapterId)}
+                  className="shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-white/[0.12] bg-white/[0.05] px-2 py-1 text-[10px] font-semibold text-neutral-300 transition-colors hover:border-white/25 hover:text-white"
+                >
+                  5 Chương
+                </button>
+              )}
+            </div>
+
+            {/* Play/Pause + Step + Speed controls */}
+            <div className="mt-3 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleTimelapsePlayback}
+                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-extrabold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+                  timelapseMode && timelapsePlaying
+                    ? 'bg-[#F59E5B] text-[#0B0D0F] hover:bg-amber-300'
+                    : 'bg-[#7EE0A3] text-[#0B0D0F] hover:bg-emerald-300'
+                }`}
+              >
+                {timelapseMode && timelapsePlaying ? (
+                  <>
+                    <Pause className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Tạm dừng</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{timelapseMode ? 'Tiếp tục' : 'Phát 43 tháng'}</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => stepTimelapseMonth(-1)}
+                aria-label="Lùi 1 tháng Time-Lapse"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-300 hover:border-white/25 hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => stepTimelapseMonth(1)}
+                aria-label="Tiến 1 tháng Time-Lapse"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-white/[0.1] bg-[#0B0D0F]/75 text-neutral-300 hover:border-white/25 hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+
+              <div className="inline-flex items-center rounded-xl border border-white/[0.1] bg-[#0B0D0F]/75 p-0.5 font-mono text-[10px]">
+                {([1, 2, 4] as const).map((spd) => (
+                  <button
+                    key={spd}
+                    type="button"
+                    onClick={() => setTimelapseSpeed(spd)}
+                    aria-pressed={timelapseSpeed === spd}
+                    className={`cursor-pointer rounded-lg px-1.5 py-1 font-bold transition-colors ${
+                      timelapseSpeed === spd
+                        ? 'bg-[#38BDF8] text-[#0B0D0F]'
+                        : 'text-neutral-400 hover:text-white'
+                    }`}
+                  >
+                    {spd}×
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 43-Month Scrubber Slider */}
+            <div className="mt-3">
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, timelapseFrames.length - 1)}
+                step={1}
+                value={safeTimelapseIdx}
+                aria-label="Thanh tua Time-Lapse 3D từ tháng 08/2022 đến tháng 02/2026"
+                onChange={(event) => {
+                  const nextIdx = Number(event.target.value);
+                  setTimelapseMode(true);
+                  setTimelapseIdx(nextIdx);
+                }}
+                className="air-slider w-full cursor-pointer"
+              />
+              <div className="mt-1 flex justify-between font-mono text-[10px] text-neutral-500">
+                <span>08/2022</span>
+                <span>2024</span>
+                <span>02/2026</span>
+              </div>
+            </div>
+
+            {/* 4 Quick Landmark Month Bookmarks */}
+            <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-white/[0.08] pt-2.5">
+              {TIMELAPSE_BOOKMARKS.map((bm) => {
+                const isSelected =
+                  timelapseMode && activeTimelapseFrame?.ym === bm.ym;
+                return (
+                  <button
+                    key={bm.ym}
+                    type="button"
+                    onClick={() => jumpTimelapseYm(bm.ym)}
+                    title={bm.detail}
+                    aria-pressed={isSelected}
+                    className={`cursor-pointer rounded-lg border px-2 py-1 text-left font-mono text-[10px] font-semibold transition-colors ${
+                      isSelected
+                        ? 'border-[#7EE0A3]/60 bg-[#7EE0A3]/15 text-[#7EE0A3]'
+                        : 'border-white/[0.08] bg-[#0B0D0F]/65 text-neutral-300 hover:border-white/25 hover:text-white'
+                    }`}
+                  >
+                    {bm.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </div>
 
@@ -1377,7 +1885,7 @@ export function Stage3DScene({
             className="studio-tablist-scroller flex flex-nowrap items-center gap-1"
           >
             {chapters.map((chap) => {
-              const active = chap.id === chapterId;
+              const active = !timelapseMode && chap.id === chapterId;
               return (
                 <button
                   key={chap.id}
@@ -1415,8 +1923,8 @@ export function Stage3DScene({
         </div>
 
         <p className="hidden font-mono text-[11px] text-slate-400/90 sm:block">
-          Phím ← / → chuyển 5 chương · Phím M âm thanh AQI · Phím G chơi Khiên
-          N95 · Kéo chuột xoay 360°
+          Phím ← / → chuyển chương hoặc tháng · Phím T bật/tắt Time-Lapse · Phím
+          G chơi Khiên N95 · Cuộn chuột zoom cận cảnh bụi 3D
         </p>
       </div>
 
