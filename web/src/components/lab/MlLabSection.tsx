@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Award,
@@ -9,6 +9,8 @@ import {
   ChevronUp,
   Cpu,
   Loader2,
+  Radio,
+  RefreshCw,
   RotateCcw,
   Sliders,
   Sparkles,
@@ -28,6 +30,9 @@ import {
   buildFeatureVector,
   buildMlPresets,
   defaultNumericFeatures,
+  extractLiveNumericFeatures,
+  sanitizeFeatureInput,
+  type LiveFeedResult,
   type NumericFeatureMap,
 } from '../../lib/openMeteoLive';
 
@@ -100,6 +105,9 @@ interface MlLabSectionProps {
   rfLoading: boolean;
   rfError: string | null;
   onActivateRf: () => void;
+  liveFeed?: LiveFeedResult | null;
+  liveLoading?: boolean;
+  onRefreshLive?: () => void;
 }
 
 export function MlLabSection({
@@ -108,6 +116,9 @@ export function MlLabSection({
   rfLoading,
   rfError,
   onActivateRf,
+  liveFeed = null,
+  liveLoading = false,
+  onRefreshLive,
 }: MlLabSectionProps) {
   const [mlSubView, setMlSubView] = useState<MlSubView>('simulator');
   const [selectedCity, setSelectedCity] = useState<CityId>('Hanoi');
@@ -123,12 +134,37 @@ export function MlLabSection({
   const [hoveredBtIdx, setHoveredBtIdx] = useState<number | null>(null);
 
   const presets = useMemo(() => buildMlPresets(bundle), [bundle]);
+  const liveCityData = useMemo(
+    () => extractLiveNumericFeatures(bundle, selectedCity, liveFeed),
+    [bundle, selectedCity, liveFeed],
+  );
+  const isLiveInputActive = activePresetId === 'live-now';
+
+  // Keep inputs synced automatically when liveFeed refreshes while Live input mode is active
+  useEffect(() => {
+    if (activePresetId !== 'live-now') return;
+    setInputs({ ...liveCityData.features });
+  }, [activePresetId, liveCityData]);
 
   const handleCityChange = (city: CityId) => {
     setSelectedCity(city);
     setBacktestCity(city);
+    if (activePresetId === 'live-now') {
+      const nextLive = extractLiveNumericFeatures(bundle, city, liveFeed);
+      setInputs({ ...nextLive.features });
+      return;
+    }
     setInputs(defaultNumericFeatures(bundle, city));
     setActivePresetId(null);
+  };
+
+  const handleLoadRealAirData = () => {
+    const nextLive = extractLiveNumericFeatures(bundle, selectedCity, liveFeed);
+    setInputs({ ...nextLive.features });
+    setActivePresetId('live-now');
+    if (!rfModel && !rfLoading) {
+      onActivateRf();
+    }
   };
 
   const handleApplyPreset = (presetId: string) => {
@@ -227,29 +263,66 @@ export function MlLabSection({
   const predStyle = getAqiStyle(primaryPred);
   const activePresetObj = presets.find((p) => p.id === activePresetId);
 
+  const updateFeatureValue = (key: MlNumericFeatureName, rawNext: number) => {
+    const safeVal = sanitizeFeatureInput(key, rawNext);
+    setActivePresetId(null);
+    setInputs((prev) => ({
+      ...prev,
+      [key]: safeVal,
+      ...(key === 'pm2_5' && !showExtraSliders ? { pm25_lag1: safeVal } : {}),
+      ...(key === 'us_aqi' && !showExtraSliders ? { aqi_lag1: safeVal } : {}),
+    }));
+  };
+
   const renderSliderRow = (s: SliderDef) => {
     const stat = bundle.ml.feature_stats[selectedCity][s.key];
-    const min = s.key === 'month' ? 1 : Number(stat.min.toFixed(2));
-    const max = s.key === 'month' ? 12 : Number(stat.max.toFixed(2));
     const rawVal = inputs[s.key];
-    const clampedVal = Math.min(max, Math.max(min, rawVal));
+    const baseMin = s.key === 'month' ? 1 : Number(stat.min.toFixed(2));
+    const baseMax = s.key === 'month' ? 12 : Number(stat.max.toFixed(2));
+    const min = s.key === 'month' ? 1 : Math.min(baseMin, rawVal);
+    const max = s.key === 'month' ? 12 : Math.max(baseMax, rawVal);
+    const sliderVal = Math.min(max, Math.max(min, rawVal));
+    const inputId = `ml-input-${s.key}`;
+    const displayNum =
+      s.key === 'aerosol_optical_depth' || s.key === 'uv_index'
+        ? Number(rawVal.toFixed(2))
+        : s.key === 'month'
+          ? Math.round(rawVal)
+          : Number(rawVal.toFixed(1));
 
     return (
-      <label key={s.key} className="flex flex-col gap-2">
+      <div key={s.key} className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-slate-200">{s.label}</span>
-          <div className="flex items-center gap-2 font-mono">
+          <label htmlFor={inputId} className="font-medium text-slate-200">
+            {s.label}
+          </label>
+          <div className="flex items-center gap-1.5 font-mono">
             <span className="hidden text-[10px] text-slate-500 sm:inline">
-              [{min}–{max}]
+              [{baseMin}–{baseMax}]
             </span>
-            <span className="font-bold text-[#7EE0A3] tabular-nums">
-              {s.key === 'aerosol_optical_depth' || s.key === 'uv_index'
-                ? clampedVal.toFixed(2)
-                : s.key === 'month'
-                  ? `T${Math.round(clampedVal)}`
-                  : clampedVal.toFixed(1)}{' '}
-              {s.unit}
-            </span>
+            <input
+              id={inputId}
+              type="number"
+              inputMode="decimal"
+              min={s.key === 'month' ? 1 : 0}
+              max={s.key === 'month' ? 12 : undefined}
+              step={s.step}
+              value={displayNum}
+              aria-label={`Nhập giá trị thực tế cho ${s.label}`}
+              onChange={(event) => {
+                if (event.target.value === '') return;
+                const parsed = Number(event.target.value);
+                if (Number.isFinite(parsed)) {
+                  updateFeatureValue(s.key, parsed);
+                }
+              }}
+              className="w-[74px] rounded-lg border border-white/[0.14] bg-[#121518] px-2 py-0.5 text-right font-mono text-xs font-bold text-[#7EE0A3] tabular-nums transition-colors focus:border-[#7EE0A3] focus:outline-none"
+            />
+            {s.unit && (
+              <span className="w-10 text-left text-[10px] text-slate-400">
+                {s.unit}
+              </span>
+            )}
           </div>
         </div>
         <input
@@ -257,24 +330,14 @@ export function MlLabSection({
           min={min}
           max={max}
           step={s.step}
-          value={clampedVal}
-          onChange={(event) => {
-            const nextNum = Number(event.target.value);
-            setActivePresetId(null);
-            setInputs((prev) => ({
-              ...prev,
-              [s.key]: nextNum,
-              ...(s.key === 'pm2_5' && !showExtraSliders
-                ? { pm25_lag1: nextNum }
-                : {}),
-              ...(s.key === 'us_aqi' && !showExtraSliders
-                ? { aqi_lag1: nextNum }
-                : {}),
-            }));
-          }}
+          value={sliderVal}
+          aria-label={`Thanh trượt ${s.label}`}
+          onChange={(event) =>
+            updateFeatureValue(s.key, Number(event.target.value))
+          }
           className="air-slider my-0.5 w-full cursor-pointer"
         />
-      </label>
+      </div>
     );
   };
 
@@ -800,11 +863,11 @@ export function MlLabSection({
               <span>WHAT-IF SIMULATOR 3D · SUY LUẬN THỜI GIAN THỰC</span>
             </div>
             <h3 className="mt-1 text-lg font-bold text-white">
-              Kéo thanh trượt hoặc chọn kịch bản mẫu để biến đổi khí quyển 3D tức thì
+              Truyền số đo thực tế, kéo thanh trượt hoặc chọn kịch bản để dự báo ngày mai
             </h3>
           </div>
 
-          {/* City Selector + Reset */}
+          {/* City Selector + Load Live Real Air Data + Reset */}
           <div className="flex flex-wrap items-center gap-2">
             {CITIES.map((city) => {
               const brand = CITY_BRAND_COLORS[city];
@@ -829,6 +892,28 @@ export function MlLabSection({
                 </button>
               );
             })}
+
+            <button
+              type="button"
+              onClick={handleLoadRealAirData}
+              aria-pressed={isLiveInputActive}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-[#7EE0A3] ${
+                isLiveInputActive
+                  ? 'border-[#7EE0A3]/70 bg-[#7EE0A3] text-[#0B0D0F] shadow-md shadow-[#7EE0A3]/20'
+                  : 'border-[#7EE0A3]/45 bg-[#7EE0A3]/14 text-[#7EE0A3] hover:bg-[#7EE0A3]/24'
+              }`}
+            >
+              <Radio
+                className={`h-3.5 w-3.5 ${
+                  liveCityData.isLiveApi && !isLiveInputActive
+                    ? 'animate-pulse'
+                    : ''
+                }`}
+                aria-hidden="true"
+              />
+              <span>Nạp thực tế hôm nay</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -893,19 +978,50 @@ export function MlLabSection({
         {/* Sliders + LIVE 3D Diorama + Forecast Card + Diverging Linear Contributions */}
         <div className="mt-4 grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
           <div className="order-last min-w-0 flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-[#0B0D0F]/70 p-4 lg:order-first lg:col-span-5">
-            <div className="mb-3 flex items-center justify-between gap-2 text-xs">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-slate-200">
                 <Sliders className="h-3.5 w-3.5 text-[#38BDF8]" aria-hidden="true" />
                 <span>
-                  Thanh trượt đặc trưng thực ({CITY_BRAND_COLORS[selectedCity].nameVi})
+                  Nhập số đo hoặc kéo thanh trượt ({CITY_BRAND_COLORS[selectedCity].nameVi})
                 </span>
               </div>
-              {activePresetObj && (
+              {isLiveInputActive ? (
+                <span className="font-mono text-[11px] font-semibold text-[#7EE0A3]">
+                  {liveCityData.isLiveApi ? 'LIVE hôm nay' : `Thực tế ${liveCityData.referenceDate}`}
+                </span>
+              ) : activePresetObj ? (
                 <span className="font-mono text-[11px] text-sky-300">
                   Preset: {activePresetObj.sourceDateLabel}
                 </span>
+              ) : (
+                <span className="font-mono text-[11px] text-slate-400">
+                  Tùy chỉnh
+                </span>
               )}
             </div>
+
+            {/* Live real-world sync strip when Live input is active */}
+            {isLiveInputActive && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#7EE0A3]/35 bg-[#7EE0A3]/10 px-3 py-2 text-[11px] text-emerald-100">
+                <span className="min-w-0 truncate">
+                  <strong>Nguồn thực tế:</strong> {liveCityData.observedLabel}
+                </span>
+                {onRefreshLive && (
+                  <button
+                    type="button"
+                    onClick={onRefreshLive}
+                    disabled={liveLoading}
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-[#7EE0A3]/40 bg-[#0B0D0F]/65 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#7EE0A3] hover:bg-[#7EE0A3]/20 disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`h-2.5 w-2.5 ${liveLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span>Đồng bộ</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-col gap-3">
               {PRIMARY_SLIDERS.map(renderSliderRow)}

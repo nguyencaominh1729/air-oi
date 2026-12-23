@@ -7,9 +7,11 @@ import {
   buildFeatureVector,
   buildMlPresets,
   buildOpenMeteoUrl,
+  extractLiveNumericFeatures,
   extractOfflineFallbackSnapshots,
   fetchOpenMeteoLiveFeed,
   parseOpenMeteoCityPayload,
+  sanitizeFeatureInput,
   type OpenMeteoHourlyPayload,
 } from '../openMeteoLive';
 
@@ -149,5 +151,38 @@ describe('Open-Meteo LIVE parsing & offline fallback (2026-02-18)', () => {
       vi.unstubAllGlobals();
       fetchSpy.mockRestore();
     }
+  });
+
+  it('extracts 12 live ML features for AI Lab 3D and falls back cleanly when liveFeed is null', () => {
+    const fallback = extractLiveNumericFeatures(bundle, 'Hanoi', null);
+    expect(fallback.isLiveApi).toBe(false);
+    expect(fallback.referenceDate).toBe(bundle.meta.date_end);
+    expect(fallback.features.pm2_5).toBeGreaterThan(0);
+    expect(fallback.features.aqi_lag1).toBeGreaterThan(0);
+
+    const mockLiveSnap = extractOfflineFallbackSnapshots(bundle)[0];
+    const live = extractLiveNumericFeatures(bundle, 'Hanoi', {
+      source: 'live-api',
+      fetchedAtIso: '2026-12-23T11:00:00Z',
+      snapshots: [
+        {
+          ...mockLiveSnap,
+          source: 'live-api',
+          referenceDate: '2026-12-23',
+          features: { ...mockLiveSnap.features, pm2_5: 63.4, us_aqi: 155 },
+        },
+      ],
+    });
+    expect(live.isLiveApi).toBe(true);
+    expect(live.features.pm2_5).toBe(63.4);
+    expect(live.features.us_aqi).toBe(155);
+  });
+
+  it('sanitizes manually entered real-world sensor values safely', () => {
+    expect(sanitizeFeatureInput('pm2_5', -10)).toBe(0);
+    expect(sanitizeFeatureInput('pm2_5', 63.4)).toBe(63.4);
+    expect(sanitizeFeatureInput('us_aqi', 999)).toBe(500);
+    expect(sanitizeFeatureInput('month', 15.6)).toBe(12);
+    expect(sanitizeFeatureInput('month', Number.NaN)).toBe(1);
   });
 });

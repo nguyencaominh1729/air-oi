@@ -524,3 +524,68 @@ export async function fetchOpenMeteoLiveFeed(
     globalThis.clearTimeout(timeoutId);
   }
 }
+
+export interface LiveMlInputSnapshot {
+  features: NumericFeatureMap;
+  observedLabel: string;
+  referenceDate: string;
+  isLiveApi: boolean;
+  hourLabel?: string;
+}
+
+const FEATURE_HARD_MAX: Record<MlNumericFeatureName, number> = {
+  us_aqi: 500,
+  pm2_5: 500,
+  pm10: 800,
+  carbon_monoxide: 10000,
+  nitrogen_dioxide: 500,
+  sulphur_dioxide: 500,
+  ozone: 500,
+  aerosol_optical_depth: 5,
+  uv_index: 16,
+  aqi_lag1: 500,
+  pm25_lag1: 500,
+  month: 12,
+};
+
+export function sanitizeFeatureInput(
+  key: MlNumericFeatureName,
+  rawValue: number,
+): number {
+  if (!Number.isFinite(rawValue)) {
+    return key === 'month' ? 1 : 0;
+  }
+  if (key === 'month') {
+    return Math.max(1, Math.min(12, Math.round(rawValue)));
+  }
+  const maxAllowed = FEATURE_HARD_MAX[key];
+  return Math.max(0, Math.min(maxAllowed, rawValue));
+}
+
+export function extractLiveNumericFeatures(
+  bundle: AirQualityBundle,
+  city: CityId,
+  liveFeed: LiveFeedResult | null | undefined,
+): LiveMlInputSnapshot {
+  const fromFeed = liveFeed?.snapshots.find((s) => s.city === city);
+  const snap =
+    fromFeed ??
+    extractOfflineFallbackSnapshots(bundle).find((s) => s.city === city);
+
+  if (!snap) {
+    return {
+      features: defaultNumericFeatures(bundle, city),
+      observedLabel: `TB ${bundle.meta.date_end}`,
+      referenceDate: bundle.meta.date_end,
+      isLiveApi: false,
+    };
+  }
+
+  return {
+    features: { ...snap.features },
+    observedLabel: snap.observedLabel,
+    referenceDate: snap.referenceDate,
+    isLiveApi: snap.source === 'live-api',
+    hourLabel: snap.currentNow?.hourLabel,
+  };
+}

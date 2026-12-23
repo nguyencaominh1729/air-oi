@@ -1502,6 +1502,9 @@ export function DataLabView({
               rfLoading={rfLoading}
               rfError={rfError}
               onActivateRf={() => void ensureRfModel()}
+              liveFeed={liveFeed}
+              liveLoading={liveLoading}
+              onRefreshLive={onRefreshLive}
             />
           </div>
         )}
