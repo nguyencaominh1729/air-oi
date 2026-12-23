@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="airoi-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EE0A3" />
+      <stop offset="50%" stop-color="#A9E8C4" />
+      <stop offset="100%" stop-color="#38BDF8" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#airoi-bg)" />
+  <g stroke="#0B0D0F" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 25h21a5.5 5.5 0 1 0-5.5-5.5" />
+    <path d="M14 34h31a5.5 5.5 0 1 1-5.5 5.5" />
+    <path d="M14 43h15a4.5 4.5 0 1 1-4.5 4.5" />
+  </g>
+</svg>

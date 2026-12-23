@@ -1,15 +1,28 @@
-@"
-# Academic files (keep local only)
+# Academic & local dataset files (keep local only)
 *.pdf
 *.docx
 *.ipynb
 *.csv
-*.png
+/*.png
 Dataset/
 export_web_data/
 
-# Web build artifacts
+# Dependencies & build artifacts
 web/node_modules/
 web/dist/
+web/coverage/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs, temp, OS & editor files
+*.log
+*.tmp
+~$*
+npm-debug.log*
 .DS_Store
-"@ | Set-Content -Encoding ascii .gitignore
+Thumbs.db
+.vscode/
+.idea/
